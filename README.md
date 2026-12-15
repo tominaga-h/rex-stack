@@ -1,14 +1,14 @@
 <h1 align="center">rex-stack</h1>
 
-<h3 align="center">Everything around your coding agents, in Rex.</h3>
+<h3 align="center">My own Rex stack: the plugins I run around my coding agents.</h3>
 
 <p align="center">
   <img src=".github/assets/film-hero.png" width="100%" alt="A Rex window: Claude Code reviews pull request #74 of omarchy-spaces on the left, and the GitHub pane on the right lists the repository's pull requests, with #74 marked as the one Claude works on" />
 </p>
 
-rex-stack adds what [Rex](https://www.superlogical.com/rex/docs) needs around Claude Code and other coding agents: the repository's pull requests and issues beside the agent that works on each, a live view of what every agent uses of the machine, a review of each edit, a checkpoint after every turn, a file tree, TUIs that Claude writes, snapshots of panes, and sessions that come back after a restart.
+rex-stack is my own setup for [Rex](https://www.superlogical.com/rex/docs). These are the plugins I use every day around Claude Code and other coding agents: the repository's pull requests and issues beside the agent that works on each, a live view of what every agent uses of the machine, a review of each edit, a checkpoint after every turn, a file tree, TUIs that Claude writes, snapshots of panes, and sessions that come back after a restart.
 
-Each part is a plugin of its own. Install all of them, or only the ones you want.
+I made them for the way I work. Each part is a plugin of its own, so you can install all of them, or only the ones you want.
 
 ## Install
 
@@ -266,10 +266,15 @@ Checkpoints live on `refs/rexstack/checkpoints/*`. To remove them from a reposit
 git for-each-ref --format='%(refname)' refs/rexstack | xargs -n1 git update-ref -d
 ```
 
-## More Rex tools
+## The rest of my Rex setup
 
-- [rexd](https://github.com/tornikegomareli/rexd): installs Rex plugins and keeps them running.
+Besides rex-stack, these run in my Rex:
+
+- [rexd](https://github.com/tornikegomareli/rexd): installs my Rex plugins and keeps them running.
 - [rexlauncher](https://github.com/tornikegomareli/rexlauncher): finds any pane by what was said in it, and runs any Rex action.
-- [rex-claude-accounts](https://github.com/tornikegomareli/rex-claude-accounts): starts Claude Code logged in to the account you pick.
+- [rex-claude-accounts](https://github.com/tornikegomareli/rex-claude-accounts): starts Claude Code logged in to the account I pick.
+
+Other Rex tools I made:
+
 - [herdr2rex](https://github.com/tornikegomareli/herdr2rex): moves herdr workspaces into Rex.
 - [duorex](https://github.com/InsaneArts/duorex): a 3D iPhone Duo in a Rex pane.
