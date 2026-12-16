@@ -165,7 +165,7 @@ When an agent ends a turn, rex-stack saves the files of its repository as a git 
 
 ## Browse files
 
-`ctrl+p e` shows the files of the focused pane's folder in a pane on the left, like neo-tree. Enter opens a file in nvim beside the tree. The first file starts nvim, and later files open in the same nvim. If nvim already runs in the window, the tree uses it.
+`ctrl+p e` shows the files of the focused pane's folder in a pane on the left, like neo-tree. Enter opens a file in nvim, in the place of the pane beside the tree, such as your agent. The agent keeps running. Esc twice in nvim brings the agent back, and nvim keeps your buffers for the next file. If you quit nvim, the agent comes back too. If nvim already runs in the window, the tree opens files there.
 
 <p align="center">
   <img src=".github/assets/film-files.png" width="100%" alt="The file tree of omarchy-spaces on the left, with the branch at its foot, and nvim on the right with Model.js open" />
@@ -178,6 +178,7 @@ The tree shows git status. It follows the file that nvim shows, and it updates w
 | Open a file, or open and close a folder | `l` `enter`, or a click |
 | Close the folder | `h` |
 | Open in a vertical split, a split, a tab | `s` `S` `t` |
+| Bring back the pane that nvim replaced | `esc` `esc` in nvim |
 | Add a file, a folder | `a` `A` |
 | Rename, move, copy | `r` `m` `c` |
 | Move to the Trash | `d` |

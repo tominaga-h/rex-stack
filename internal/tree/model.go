@@ -1,10 +1,13 @@
 package tree
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -94,9 +97,20 @@ func Run(o Options) error {
 	go HoldWidth(o.Self, treeWidth)
 	m.flatten()
 	m.syncWatch()
+	// Closing the tree's pane sends SIGHUP. The tree then still gives back a
+	// pane that nvim stands in for.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP, syscall.SIGTERM)
+	go func() {
+		<-hup
+		p.Kill()
+	}()
 	_, err = p.Run()
 	m.watch.close()
-	m.ed.close()
+	m.ed.release()
+	if errors.Is(err, tea.ErrProgramKilled) {
+		err = nil
+	}
 	return err
 }
 
@@ -225,7 +239,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		m.o.width = msg.Width
 		m.moveTo(m.cursor)
 	case gitMsg:
 		m.git = msg

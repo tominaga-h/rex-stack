@@ -242,6 +242,7 @@ func (m *model) helpLines(h int) []string {
 		{"z", "close all"},
 		{"R", "refresh"},
 		{"q", "close tree"},
+		{"esc esc", "in nvim: back to the pane"},
 	}
 	acc := lipgloss.NewStyle().Foreground(m.th.Accent)
 	out := []string{"", " " + lipgloss.NewStyle().Bold(true).Render("keys"), ""}

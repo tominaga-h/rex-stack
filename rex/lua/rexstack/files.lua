@@ -1,5 +1,5 @@
 -- Files: the project's files in a pane on the left, like neo-tree. Files open in
--- an nvim beside the tree.
+-- an nvim that takes the place of the pane beside the tree.
 local util = require("rexstack.util")
 
 return function(plugin)
@@ -8,7 +8,7 @@ return function(plugin)
   rex.action{
     name = "rexstack_files",
     title = "Files: Toggle Tree",
-    description = "Show the project's files on the left, like neo-tree. Files open in nvim beside the tree.",
+    description = "Show the project's files on the left, like neo-tree. Files open in nvim, in the place of the pane beside the tree.",
     category = "rex-stack",
     keywords = "files tree explorer neo-tree sidebar project folder open browse",
     run = function(ctx)

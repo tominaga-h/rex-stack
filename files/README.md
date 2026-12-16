@@ -6,7 +6,7 @@
   <img src="../.github/assets/film-files.png" width="100%" alt="The file tree of omarchy-spaces on the left and nvim on the right" />
 </p>
 
-The project's files in a pane on the left, like neo-tree, with git status. Files open in nvim beside the tree.
+The project's files in a pane on the left, like neo-tree, with git status. Files open in nvim, in the place of the pane beside the tree, and Esc twice in nvim brings that pane back.
 
 ```sh
 rexd install tornikegomareli/rex-stack/files

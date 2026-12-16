@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,9 +18,17 @@ import (
 )
 
 // editor is the nvim that the tree opens files in, in a pane of the same window.
+// nvim takes the place of the pane beside the tree, and Esc twice in nvim gives
+// that pane its place again.
 type editor struct {
-	block string
-	v     *nvim.Nvim
+	block   string
+	session string
+	tree    string // the tree's block
+	v       *nvim.Nvim
+
+	mu   sync.Mutex
+	pane string // the pane that nvim takes the place of
+	away bool   // that pane is out of the window, and nvim is in its place
 }
 
 // Messages from nvim.
@@ -43,6 +52,20 @@ local function send(event, buf)
 end
 vim.api.nvim_create_autocmd("BufEnter", { group = group, callback = function(ev) send("rexstack_buf", ev.buf) end })
 vim.api.nvim_create_autocmd("BufWritePost", { group = group, callback = function(ev) send("rexstack_wrote", ev.buf) end })
+-- Esc twice, in a file's window, asks the tree to give the pane back.
+local esc, last = vim.keycode("<Esc>"), 0
+local ns = vim.api.nvim_create_namespace("rexstack_tree_" .. chan)
+vim.on_key(function(_, typed)
+  if typed == nil or typed == "" then return end
+  if typed ~= esc then last = 0 return end
+  local now = vim.uv.now()
+  if now - last > 400 then last = now return end
+  last = 0
+  if vim.bo.buftype ~= "" or vim.api.nvim_win_get_config(0).relative ~= "" then return end
+  vim.schedule(function()
+    if not pcall(vim.rpcnotify, chan, "rexstack_back") then vim.on_key(nil, ns) end
+  end)
+end, ns)
 local buf = vim.api.nvim_get_current_buf()
 if vim.bo[buf].buftype ~= "" then return "" end
 return vim.api.nvim_buf_get_name(buf)
@@ -133,15 +156,141 @@ func (e *editor) close() {
 	}
 }
 
-// connect opens an RPC channel to nvim and follows the file it shows.
-func connect(block, sock string, send func(tea.Msg)) (*editor, error) {
-	v, err := nvim.Dial(sock, nvim.DialLogf(func(string, ...any) {}))
+// show brings nvim back into the window, in the place of pane, after Esc twice
+// took it out.
+func (e *editor) show(pane string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.pane == "" || e.away {
+		return nil // nvim is in the window
+	}
+	if pane == "" { // nothing is beside the tree now
+		if err := putAfter(e.session, e.block, e.tree); err != nil {
+			return err
+		}
+		e.pane = ""
+		go HoldWidth(e.tree, treeWidth)
+		return nil
+	}
+	if err := replace(e.session, e.block, pane); err != nil {
+		return err
+	}
+	e.pane, e.away = pane, true
+	return nil
+}
+
+// back gives the pane that nvim stands in for its place again, and takes nvim
+// out of the window. nvim keeps running, for the next file.
+func (e *editor) back() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.away && replace(e.session, e.pane, e.block) == nil {
+		e.away = false
+		focus(e.session, e.pane)
+	}
+}
+
+// gone gives the pane back when nvim quits while it stands in for the pane.
+func (e *editor) gone() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.away {
+		putBack(e.session, e.pane, e.block, e.tree)
+		focus(e.session, e.pane)
+	}
+	e.pane, e.away = "", false
+}
+
+// release leaves no pane out of the window when the tree closes. A pane that
+// nvim stands in for comes back beside nvim. An nvim out of the window quits,
+// or comes back beside the pane when it has something to lose.
+func (e *editor) release() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	switch {
+	case e.away:
+		putBack(e.session, e.pane, e.block, e.tree)
+	case e.pane != "":
+		var quit bool
+		if e.lua(quitLua, &quit) != nil || !quit {
+			putAfter(e.session, e.block, e.pane)
+		}
+	}
+	e.pane, e.away = "", false
+	e.mu.Unlock()
+	e.close()
+}
+
+// quitLua quits nvim when it has no unsaved changes and no terminals.
+const quitLua = `
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  if vim.bo[buf].modified or vim.bo[buf].buftype == "terminal" then return false end
+end
+vim.schedule(function() vim.cmd("qa") end)
+return true
+`
+
+// replace puts block in the place of pane, and takes pane out of the window.
+// pane keeps running.
+func replace(session, block, pane string) error {
+	resume := rex.PauseMotion()
+	defer resume()
+	if err := putAfter(session, block, pane); err != nil {
+		return err
+	}
+	return rex.Call(session, "session.detach_block", map[string]any{"session_id": session, "block_id": pane}, nil)
+}
+
+// putBack places pane beside nvim's block, or beside the tree when nvim's block
+// is gone.
+func putBack(session, pane, nvimBlock, tree string) {
+	resume := rex.PauseMotion()
+	defer resume()
+	if putAfter(session, pane, nvimBlock) != nil && putAfter(session, pane, tree) == nil {
+		go HoldWidth(tree, treeWidth)
+	}
+}
+
+// putAfter puts block to the right of anchor. block can be out of the window.
+func putAfter(session, block, anchor string) error {
+	return rex.Call(session, "session.move_block", map[string]any{
+		"session_id":      session,
+		"block_id":        block,
+		"anchor_block_id": anchor,
+		"side":            "after",
+	}, nil)
+}
+
+// beside returns the pane next to the tree, which nvim takes the place of.
+func beside(layout *layoutNode, tree string) string {
+	p := layout.parent(tree)
+	if p == nil || p.Split.Direction != "horizontal" {
+		return ""
+	}
+	if p.Split.Before.BlockID == tree {
+		return p.Split.After.edge(false)
+	}
+	return p.Split.Before.edge(true)
+}
+
+// connect opens an RPC channel to nvim and follows the file it shows. pane is
+// the pane that nvim stands in for, if any. When the channel closes, as when
+// nvim quits or connect fails, that pane comes back.
+func connect(session, tree, block, pane, sock string, send func(tea.Msg)) (*editor, error) {
+	v, err := nvim.Dial(sock, nvim.DialLogf(func(string, ...any) {}), nvim.DialServe(false))
 	if err != nil {
 		return nil, err
 	}
+	e := &editor{block: block, session: session, tree: tree, v: v, pane: pane, away: pane != ""}
 	v.RegisterHandler("rexstack_buf", func(path string) { send(bufMsg(path)) })
 	v.RegisterHandler("rexstack_wrote", func(path string) { send(wroteMsg(path)) })
-	e := &editor{block: block, v: v}
+	v.RegisterHandler("rexstack_back", func() { e.back() })
+	go func() {
+		v.Serve()
+		e.gone()
+	}()
 	var cur string
 	if err := e.lua(setupLua, &cur, v.ChannelID()); err != nil {
 		v.Close()
@@ -294,10 +443,9 @@ func socket(pid int) string {
 
 // opener opens files for the tree. It runs off the UI, so it holds copies.
 type opener struct {
-	self  string // the tree's block
-	root  string
-	width int // the tree's width in columns
-	send  func(tea.Msg)
+	self string // the tree's block
+	root string
+	send func(tea.Msg)
 }
 
 type openedMsg struct {
@@ -305,8 +453,9 @@ type openedMsg struct {
 	err error
 }
 
-// open opens a file in the window's nvim. With no nvim, it starts one beside
-// the tree. It then moves the focus to nvim, as neo-tree does.
+// open opens a file in the window's nvim. With no nvim, it starts one in the
+// place of the pane beside the tree. It then moves the focus to nvim, as
+// neo-tree does.
 func (o opener) open(ed *editor, path, how string) openedMsg {
 	if o.self == "" {
 		return openedMsg{err: errors.New("the tree is not in a Rex pane")}
@@ -329,7 +478,7 @@ func (o opener) open(ed *editor, path, how string) openedMsg {
 			}
 			if pid, name := process(place.Session, b); name == "nvim" {
 				if sock := socket(pid); sock != "" {
-					if ed, err = connect(b, sock, o.send); err == nil {
+					if ed, err = connect(place.Session, o.self, b, "", sock, o.send); err == nil {
 						break
 					}
 				}
@@ -338,6 +487,9 @@ func (o opener) open(ed *editor, path, how string) openedMsg {
 	}
 	if ed == nil {
 		return o.start(place, layout, path)
+	}
+	if err := ed.show(beside(layout, o.self)); err != nil {
+		return openedMsg{ed: ed, err: err}
 	}
 	var problem string
 	if err := ed.lua(openLua, &problem, path, how); err != nil {
@@ -353,56 +505,71 @@ func (o opener) open(ed *editor, path, how string) openedMsg {
 // treeWidth is the tree's width in columns, as neo-tree has.
 const treeWidth = 40
 
-// start opens nvim with the file in a split beside the tree, then waits for it.
+// start opens nvim with the file in the place of the pane beside the tree,
+// then waits for it. With nothing beside the tree, nvim opens beside it and
+// takes most of the window.
 func (o opener) start(place rex.Place, layout *layoutNode, path string) openedMsg {
-	// nvim goes between the tree and the rest of the window, and the tree keeps
-	// its width. With nothing else in the window, the tree gives nvim most of it.
-	anchor, side, keep, ratio := o.self, "after", treeWidth, 0.5
-	if share := share(place.Session, layout, o.self, treeWidth); share > 0 {
-		ratio = share
+	block := map[string]any{
+		"flavor": rex.Shell,
+		"label":  "nvim",
+		// Through the person's shell, so nvim and its tools find what they need.
+		"options": map[string]any{"command": []string{"nvim", path}, "interactive": true, "cwd": o.root},
 	}
-	if p := layout.parent(o.self); p != nil && p.Split.Direction == "horizontal" {
-		keep = o.width
-		if p.Split.Before.BlockID == o.self {
-			anchor, side = p.Split.After.id(), "before"
-		} else {
-			anchor, side = p.Split.Before.id(), "after"
+	pane := beside(layout, o.self)
+	var nv string
+	if pane != "" {
+		var res struct {
+			BlockID string `json:"block_id"`
 		}
+		block["session_id"] = place.Session
+		if err := rex.Call(place.Session, "session.new_block", block, &res); err != nil {
+			return openedMsg{err: err}
+		}
+		nv = res.BlockID
+		// If this fails, the pane is still in the window.
+		if err := replace(place.Session, nv, pane); err != nil {
+			rex.Call(place.Session, "block.close", map[string]any{"session_id": place.Session, "block_id": nv}, nil)
+			return openedMsg{err: err}
+		}
+	} else {
+		ratio := 0.5
+		if share := share(place.Session, layout, o.self, treeWidth); share > 0 {
+			ratio = share
+		}
+		var res struct {
+			BlockIDs []string `json:"block_ids"`
+		}
+		resume := rex.PauseMotion()
+		err := rex.Call(place.Session, "session.new_split", map[string]any{
+			"session_id": place.Session,
+			"anchor_id":  o.self,
+			"direction":  "horizontal",
+			"side":       "after",
+			"ratio":      ratio,
+			"layout":     map[string]any{"block": block},
+		}, &res)
+		resume()
+		if err != nil {
+			return openedMsg{err: err}
+		}
+		if len(res.BlockIDs) == 0 {
+			return openedMsg{err: errors.New("Rex made no pane for nvim")}
+		}
+		nv = res.BlockIDs[0]
 	}
-	var res struct {
-		BlockIDs []string `json:"block_ids"`
-	}
-	resume := rex.PauseMotion()
-	err := rex.Call(place.Session, "session.new_split", map[string]any{
-		"session_id": place.Session,
-		"anchor_id":  anchor,
-		"direction":  "horizontal",
-		"side":       side,
-		"ratio":      ratio,
-		"focus":      true,
-		"layout": map[string]any{"block": map[string]any{
-			"flavor": rex.Shell,
-			"label":  "nvim",
-			// Through the person's shell, so nvim and its tools find what they need.
-			"options": map[string]any{"command": []string{"nvim", path}, "interactive": true, "cwd": o.root},
-		}},
-	}, &res)
-	resume()
-	if err != nil {
-		return openedMsg{err: err}
-	}
-	if len(res.BlockIDs) == 0 {
-		return openedMsg{err: errors.New("Rex made no pane for nvim")}
-	}
-	block := res.BlockIDs[0]
-	go HoldWidth(o.self, keep)
+	focus(place.Session, nv)
+	go HoldWidth(o.self, treeWidth)
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(150 * time.Millisecond) {
-		if pid, name := process(place.Session, block); name == "nvim" {
+		if pid, name := process(place.Session, nv); name == "nvim" {
 			if sock := socket(pid); sock != "" {
-				ed, err := connect(block, sock, o.send)
+				// If connect fails, the pane comes back as the channel closes.
+				ed, err := connect(place.Session, o.self, nv, pane, sock, o.send)
 				return openedMsg{ed: ed, err: err}
 			}
 		}
+	}
+	if pane != "" {
+		putBack(place.Session, pane, nv, o.self)
 	}
 	return openedMsg{err: errors.New("nvim did not start")}
 }

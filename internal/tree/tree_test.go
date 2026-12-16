@@ -204,3 +204,34 @@ func TestOps(t *testing.T) {
 		t.Error("move did not move the file")
 	}
 }
+
+func TestBesideIsThePaneNextToTheTree(t *testing.T) {
+	split := func(dir string, before, after *layoutNode) *layoutNode {
+		n := &layoutNode{}
+		n.Split = &struct {
+			SplitID   string      `json:"split_id"`
+			Direction string      `json:"direction"`
+			Ratio     float64     `json:"ratio"`
+			Before    *layoutNode `json:"before"`
+			After     *layoutNode `json:"after"`
+		}{SplitID: "s", Direction: dir, Before: before, After: after}
+		return n
+	}
+	pane := func(id string) *layoutNode { return &layoutNode{BlockID: id} }
+	for _, c := range []struct {
+		name   string
+		layout *layoutNode
+		want   string
+	}{
+		{"the agent right of the tree", split("horizontal", pane("tree"), pane("claude")), "claude"},
+		{"the top pane of a stack", split("horizontal", pane("tree"), split("vertical", pane("top"), pane("bottom"))), "top"},
+		{"the nearest of two panes", split("horizontal", pane("tree"), split("horizontal", pane("near"), pane("far"))), "near"},
+		{"a tree on the right", split("horizontal", split("horizontal", pane("far"), pane("near")), pane("tree")), "near"},
+		{"the tree alone", pane("tree"), ""},
+		{"a tree above a pane", split("vertical", pane("tree"), pane("claude")), ""},
+	} {
+		if got := beside(c.layout, "tree"); got != c.want {
+			t.Errorf("%s: beside = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
