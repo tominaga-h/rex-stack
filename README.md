@@ -1,46 +1,35 @@
 <h1 align="center">rex-stack</h1>
 
-<h3 align="center">My own Rex stack: the plugins I run around my coding agents.</h3>
+<h3 align="center">My Rex setup for working with coding agents.</h3>
 
 <p align="center">
   <img src=".github/assets/film-hero.png" width="100%" alt="A Rex window: Claude Code reviews pull request #74 of omarchy-spaces on the left, and the GitHub pane on the right lists the repository's pull requests, with #74 marked as the one Claude works on" />
 </p>
 
-rex-stack is my own setup for [Rex](https://www.superlogical.com/rex/docs). These are the plugins I use every day around Claude Code and other coding agents: the repository's pull requests and issues beside the agent that works on each, a live view of what every agent uses of the machine, a review of each edit, a checkpoint after every turn, a file tree, TUIs that Claude writes, snapshots of panes, and sessions that come back after a restart.
+This is my own stack of plugins for [Rex](https://www.superlogical.com/rex/docs), the terminal I work in. I run several Claude Code agents at a time, and these are the things I added around them: the pull requests and issues of the repository I'm in, next to the agent that works on each; what every agent uses of the machine; a review of each edit; a checkpoint after every turn; a file tree; TUIs that Claude writes; snapshots of panes; and sessions that come back after a restart.
 
-I made them for the way I work. Each part is a plugin of its own, so you can install all of them, or only the ones you want.
+It's my personal setup, made for the way I work, and I share it as it is. Each part is a plugin of its own, so take only the parts you like. Most things can be changed: the keys, which parts load, and their options. [Make it yours](#make-it-yours) shows how.
 
-## Install
+## My keys
 
-```sh
-rexd install tornikegomareli/rex-stack           # every part
-rexd install tornikegomareli/rex-stack/github    # one part
-```
+I came to Rex from herdr, so `ctrl+p` is my prefix for everything: I press `ctrl+p`, then a letter. My own Rex config uses that prefix for panes, tabs and sessions, and rex-stack takes the letters that are left.
 
-[rexd](https://github.com/tornikegomareli/rexd) builds a small Go helper, so you need Go and the Xcode command line tools. One part alone needs rexd 0.4.0 or later. The GitHub part needs the [GitHub CLI](https://cli.github.com), logged in with `gh auth login`, and uses [Hunk](#with-hunk) if you have it. Agent-made TUIs need Node.js 24 or later.
+| Part | What it does | My key | Default key |
+| --- | --- | --- | --- |
+| [GitHub](#github-pull-requests-and-issues) | Pull requests and issues, with the agent that works on each | `ctrl+p o` | `ctrl+alt+shift+o` |
+| [Monitor](#agent-monitor) | What each agent uses of the machine | `ctrl+p m` | `ctrl+alt+shift+m` |
+| [Review](#review-claude-codes-edits) | Accept or reject each edit of Claude Code | `ctrl+p a` | `ctrl+alt+shift+i` |
+| [Checkpoints](#checkpoints) | A checkpoint after every agent turn | `ctrl+p c` | `ctrl+alt+shift+z` |
+| [Files](#browse-files) | A file tree that opens files in nvim | `ctrl+p e` | `ctrl+alt+shift+e` |
+| [Snapshots](#snapshots) | A pane as a picture, with secrets masked | `ctrl+p i` | `ctrl+alt+shift+s` |
+| [TUIs](#agent-made-tuis) | TUIs that Claude writes, beside its pane | | |
+| [Resume](#resume-claude-code-sessions) | Claude Code sessions back after a restart | | |
 
-| Part | | Alone | Key | With a leader |
-| --- | --- | --- | --- | --- |
-| [GitHub](#github-pull-requests-and-issues) | Pull requests and issues, with the agent that works on each | `rex-stack/github` | `ctrl+alt+shift+o` | leader `o` |
-| [Monitor](#agent-monitor) | What each agent uses of the machine | `rex-stack/monitor` | `ctrl+alt+shift+m` | leader `m` |
-| [Review](#review-claude-codes-edits) | Accept or reject each edit of Claude Code | `rex-stack/ide` | `ctrl+alt+shift+i` | leader `a` |
-| [Checkpoints](#checkpoints) | A checkpoint after every agent turn | `rex-stack/checkpoints` | `ctrl+alt+shift+z` | leader `c` |
-| [Files](#browse-files) | A file tree that opens files in nvim | `rex-stack/files` | `ctrl+alt+shift+e` | leader `e` |
-| [TUIs](#agent-made-tuis) | TUIs that Claude writes, beside its pane | `rex-stack/tui` | | |
-| [Snapshots](#snapshots) | A pane as a picture, with secrets masked | `rex-stack/snapshot` | `ctrl+alt+shift+s` | leader `i` |
-| [Resume](#resume-claude-code-sessions) | Claude Code sessions back after a restart | `rex-stack/resume` | | |
-
-With a leader key, as in LazyVim, each key is the leader and then one letter. Programs in Rex panes no longer get the leader key.
-
-```sh
-rexd set tornikegomareli.rex-stack leader=ctrl+p
-```
-
-A part installed alone has its own options, so set the leader for it: `rexd set tornikegomareli.rex-github leader=ctrl+p`. rexd refuses a part while the whole stack is installed, and the other way round, because both would load the same keys. Each part is also in [rexlauncher](https://github.com/tornikegomareli/rexlauncher) under `rex-stack`.
+My keys come from one option, `leader=ctrl+p`. Without it, each part has the default key in the last column, so `ctrl+p` stays free for your shell and your editor. Every part is also in [rexlauncher](https://github.com/tornikegomareli/rexlauncher) under `rex-stack`, so you can run it without a key.
 
 ## GitHub pull requests and issues
 
-`ctrl+alt+shift+o` opens, in a pane on the right, the repository of the pane you pressed it in: its open pull requests, the newest first, as GitHub lists them. Each one shows its checks, who opened it, its review, its open review threads, a conflict with its base, and the agent that works on its branch, in a pane whose folder is a clone of the repository on that branch. Press the key in another pane, and the open pane switches to that pane's repository.
+`ctrl+p o` opens, in a pane on the right, the repository of the pane you pressed it in: its open pull requests, the newest first, as GitHub lists them. Each one shows its checks, who opened it, its review, its open review threads, a conflict with its base, and the agent that works on its branch, in a pane whose folder is a clone of the repository on that branch. Press the key in another pane, and the open pane switches to that pane's repository.
 
 <p align="center">
   <img src=".github/assets/film-issues.png" width="100%" alt="The GitHub pane on its Issues tab: the seven open issues of omarchy-spaces, newest first, with their authors and comments" />
@@ -108,7 +97,7 @@ The pane reads GitHub once a minute with `gh`, and keeps the last read, so it op
 
 ## Agent monitor
 
-`ctrl+alt+shift+m` opens a live dashboard of every agent in Rex, from every session, in a pane on the right. For each agent, it adds up the CPU, memory, power, network and disk of every process the agent started, such as its MCP servers, builds and dev servers, and shows the ports they listen on. Power is in watts, from the energy macOS counts for each process.
+`ctrl+p m` opens a live dashboard of every agent in Rex, from every session, in a pane on the right. For each agent, it adds up the CPU, memory, power, network and disk of every process the agent started, such as its MCP servers, builds and dev servers, and shows the ports they listen on. Power is in watts, from the energy macOS counts for each process.
 
 <p align="center">
   <img src=".github/assets/film-monitor.png" width="100%" alt="The agent monitor beside Claude Code: totals for CPU, memory, power, network and disk, the machine's CPU and memory by agent, the Claude Code in omarchy-spaces with its MCP servers, and a chart of its CPU over the last minute" />
@@ -140,7 +129,7 @@ The monitor reads the agents' processes 10 times a second and shows each rate as
 
 ## Review Claude Code's edits
 
-`ctrl+alt+shift+i` starts Claude Code in a new pane, with Rex as its IDE. Each edit that Claude Code wants to make opens as a diff in a floating pane.
+`ctrl+p a` starts Claude Code in a new pane, with Rex as its IDE. Each edit that Claude Code wants to make opens as a diff in a floating pane.
 
 <p align="center">
   <img src=".github/assets/film-review.png" width="100%" alt="Claude Code's edit to README.md in a floating review pane, with the added lines in green and the keys to accept, reject or edit it" />
@@ -168,7 +157,7 @@ With the part alone, the helper is in `tornikegomareli.rex-ide/bin`.
 
 When an agent ends a turn, rex-stack saves the files of its repository as a git commit on a ref of its own. Your index, HEAD and branches stay as they are. It works with agents that report their status to Rex, such as Claude Code.
 
-`ctrl+alt+shift+z` lists the checkpoints of the focused pane's repository. Pick one to review its turn, to compare it with your files now, or to restore it. A restore saves your current files as a checkpoint first, so you can undo it.
+`ctrl+p c` lists the checkpoints of the focused pane's repository. Pick one to review its turn, to compare it with your files now, or to restore it. A restore saves your current files as a checkpoint first, so you can undo it.
 
 <p align="center">
   <img src=".github/assets/film-checkpoints.png" width="100%" alt="A checkpoint's turn in the diff view: the agent added a line to README.md, with the note it reported and how long ago" />
@@ -176,7 +165,7 @@ When an agent ends a turn, rex-stack saves the files of its repository as a git 
 
 ## Browse files
 
-`ctrl+alt+shift+e` shows the files of the focused pane's folder in a pane on the left, like neo-tree. Enter opens a file in nvim beside the tree. The first file starts nvim, and later files open in the same nvim. If nvim already runs in the window, the tree uses it.
+`ctrl+p e` shows the files of the focused pane's folder in a pane on the left, like neo-tree. Enter opens a file in nvim beside the tree. The first file starts nvim, and later files open in the same nvim. If nvim already runs in the window, the tree uses it.
 
 <p align="center">
   <img src=".github/assets/film-files.png" width="100%" alt="The file tree of omarchy-spaces on the left, with the branch at its foot, and nvim on the right with Model.js open" />
@@ -217,7 +206,7 @@ This adds the `rex-tui` MCP server to Claude Code for all projects, with `claude
 
 ## Snapshots
 
-`ctrl+alt+shift+s` saves the focused pane as a PNG, in your Rex theme and font, and copies it to the clipboard. Emails and API tokens are masked.
+`ctrl+p i` saves the focused pane as a PNG, in your Rex theme and font, and copies it to the clipboard. Emails and API tokens are masked.
 
 <p align="center">
   <img src=".github/assets/snapshot.png" width="60%" alt="A snapshot of the Claude Code pane in omarchy-spaces: its review of pull request #73, in a window frame" />
@@ -237,20 +226,75 @@ With the part alone, the helper is in `tornikegomareli.rex-resume/bin`. This add
 
 A session you end yourself, with `/exit`, is not resumed, and neither is a pane you closed. A session resumes only after Rex itself restarted, so restarting rexd or updating the plugin starts nothing. Only the account carries over; other flags, such as `--model`, do not.
 
-## Options
+## Install
 
 ```sh
-rexd set tornikegomareli.rex-stack snapshot_mask='my-name another-word'
+rexd install tornikegomareli/rex-stack           # every part
+rexd install tornikegomareli/rex-stack/github    # one part
 ```
+
+[rexd](https://github.com/tornikegomareli/rexd) installs Rex plugins. It builds a small Go helper, so you need Go and the Xcode command line tools. One part alone needs rexd 0.4.0 or later. The GitHub part needs the [GitHub CLI](https://cli.github.com), logged in with `gh auth login`, and uses [Hunk](#with-hunk) if you have it. Agent-made TUIs need Node.js 24 or later.
+
+| Part | Install it alone |
+| --- | --- |
+| GitHub | `rexd install tornikegomareli/rex-stack/github` |
+| Monitor | `rexd install tornikegomareli/rex-stack/monitor` |
+| Review | `rexd install tornikegomareli/rex-stack/ide` |
+| Checkpoints | `rexd install tornikegomareli/rex-stack/checkpoints` |
+| Files | `rexd install tornikegomareli/rex-stack/files` |
+| TUIs | `rexd install tornikegomareli/rex-stack/tui` |
+| Snapshots | `rexd install tornikegomareli/rex-stack/snapshot` |
+| Resume | `rexd install tornikegomareli/rex-stack/resume` |
+
+rexd refuses a part while the whole stack is installed, and the other way round, because both would load the same keys.
+
+To update:
+
+```sh
+rexd update tornikegomareli.rex-stack
+```
+
+## Make it yours
+
+Most of rex-stack is options, set with `rexd set`. To use my keys:
+
+```sh
+rexd set tornikegomareli.rex-stack leader=ctrl+p
+```
+
+With a leader, as in LazyVim, each key is the leader and then one letter, and programs in Rex panes no longer get the leader key. A part installed alone has its own options, so set it there: `rexd set tornikegomareli.rex-github leader=ctrl+p`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `github`, `monitor`, `ide`, `checkpoints`, `files`, `tui`, `snapshot`, `resume` | `true` | With every part installed, set one to `false` to turn that part off |
 | `leader` | | A key, such as `ctrl+p`, that comes before each part's letter |
+| `github`, `monitor`, `ide`, `checkpoints`, `files`, `tui`, `snapshot`, `resume` | `true` | With every part installed, set one to `false` to turn that part off |
 | `review_all` | `true` | Ask before every edit in the review pane |
 | `snapshot_dir` | where macOS saves screenshots | Where snapshots go |
 | `snapshot_mask` | | More regular expressions to mask, separated by spaces |
 | `snapshot_copy` | `true` | Copy each snapshot to the clipboard |
+
+For any other key, bind the part's action in your own Rex config, `~/.config/rex/init.lua`, after `require("rexd")`:
+
+```lua
+rex.bind("cmd+shift+o", "rexstack_github")
+```
+
+| Part | Action |
+| --- | --- |
+| GitHub | `rexstack_github` |
+| Monitor | `rexstack_monitor` |
+| Review | `rexstack_claude` |
+| Checkpoints | `rexstack_checkpoints` |
+| Files | `rexstack_files` |
+| Snapshots | `rexstack_snapshot` |
+
+## Remove
+
+```sh
+rexd remove tornikegomareli.rex-stack
+```
+
+If you set up session resume, delete the two `rexstack sessions hook` hooks from `~/.claude/settings.json`. If you set up TUIs, run `claude mcp remove rex-tui --scope user` and delete `~/.claude/skills/rex-tui`. [Checkpoints](#how-it-works) stay in your repositories until you delete their refs.
 
 ## How it works
 
@@ -273,8 +317,8 @@ Besides rex-stack, these run in my Rex:
 - [rexd](https://github.com/tornikegomareli/rexd): installs my Rex plugins and keeps them running.
 - [rexlauncher](https://github.com/tornikegomareli/rexlauncher): finds any pane by what was said in it, and runs any Rex action.
 - [rex-claude-accounts](https://github.com/tornikegomareli/rex-claude-accounts): starts Claude Code logged in to the account I pick.
+- [herdr2rex](https://github.com/tornikegomareli/herdr2rex): moved my herdr workspaces into Rex.
 
-Other Rex tools I made:
+## License
 
-- [herdr2rex](https://github.com/tornikegomareli/herdr2rex): moves herdr workspaces into Rex.
-- [duorex](https://github.com/InsaneArts/duorex): a 3D iPhone Duo in a Rex pane.
+MIT
