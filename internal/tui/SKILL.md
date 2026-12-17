@@ -53,7 +53,7 @@ A `Gallery` puts its pictures side by side or one above the other, whichever mak
 
 ### Diagrams
 
-Write the diagram in Mermaid, in a `.mmd` file. The pane draws it in the person's colors, without a background. Keep it to about 12 nodes. A diagram with a mistake shows Mermaid's message in its place, so render it first.
+Write the diagram in Mermaid, in a `.mmd` file. The pane draws it in the person's colors, without a background. A pane is taller than it is wide, and a picture shrinks to fit it, so lay the diagram out from top to bottom (`flowchart TD`, or a `sequenceDiagram`), with at most 3 nodes side by side, about 12 nodes in all, and labels of 1 to 3 words. Put the explanation in a Markdown part beside or under it, not in the nodes. A diagram with a mistake shows Mermaid's message in its place, so render it first, and look at the PNG.
 
 ### Changes
 
