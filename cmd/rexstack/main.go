@@ -42,8 +42,9 @@ const usage = `usage:
   rexstack tui open SPEC                     open a json-render spec beside this pane, and print the outcome
   rexstack tui prompt                        print how to write a spec
   rexstack tui mcp                           the MCP server for this pane's TUI (Claude Code runs this)
-  rexstack tui pixels SRC W H                draw or decode a picture for a TUI (app.ts runs this)
-  rexstack tui cell                          print the size of a cell in pixels (app.ts runs this)`
+  rexstack tui render PICTURE [W H]          draw a page or diagram as a TUI would, as a PNG, and print its path
+  rexstack tui terminal                      read the terminal's cell size and colors (app.ts runs this)
+  rexstack tui pixels SRC W H                draw or decode a picture for a TUI (app.ts runs this)`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -171,15 +172,29 @@ func tuiCmd(args []string) error {
 		return tui.Prompt()
 	case len(args) == 1 && args[0] == "mcp":
 		return tui.MCP()
-	case len(args) == 1 && args[0] == "cell":
-		w, h := tui.Cell()
-		fmt.Println(w, h)
-		return nil
+	case len(args) == 1 && args[0] == "terminal":
+		// app.ts runs this when a TUI starts.
+		t, err := tui.ReadTerminal()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(t)
 	case len(args) == 4 && args[0] == "pixels":
 		// app.ts runs this for each picture of a TUI.
 		w, _ := strconv.Atoi(args[2])
 		h, _ := strconv.Atoi(args[3])
 		path, err := tui.Pixels(args[1], w, h)
+		if err == nil {
+			fmt.Println(path)
+		}
+		return err
+	case (len(args) == 2 || len(args) == 4) && args[0] == "render":
+		var w, h int
+		if len(args) == 4 {
+			w, _ = strconv.Atoi(args[2])
+			h, _ = strconv.Atoi(args[3])
+		}
+		path, err := tui.Render(args[1], w, h)
 		if err == nil {
 			fmt.Println(path)
 		}

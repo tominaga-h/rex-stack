@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="REXCSS">
+</head>
+<body>
+<div class="window" style="height: 560px; display: flex; flex-direction: column">
+  <div class="top"><div class="url">deploys.acme.dev</div></div>
+  <div class="grow" style="display: flex; min-height: 0">
+    <nav class="nav" style="width: 220px; padding: 24px 14px; border-right: 1px solid var(--line); background: var(--panel)">
+      <strong style="padding: 0 12px 14px; font-size: 18px">acme</strong>
+      <a class="active">Deploys</a>
+      <a>Services</a>
+      <a>Logs</a>
+      <a>Alerts</a>
+      <a>Settings</a>
+    </nav>
+    <main class="grow col" style="padding: 28px 32px; gap: 24px">
+      <div class="row between">
+        <h2 style="margin: 0">Deploys</h2>
+        <span class="btn primary">New deploy</span>
+      </div>
+      <div class="grid" style="--cols: 3">
+        <div class="card"><div class="label">Today</div><div class="stat">14</div></div>
+        <div class="card"><div class="label">Failed</div><div class="stat" style="color: var(--red)">1</div></div>
+        <div class="card"><div class="label">Median time</div><div class="stat">3m 12s</div></div>
+      </div>
+      <table>
+        <tr><th>Service</th><th>Branch</th><th>Status</th><th class="num">When</th></tr>
+        <tr><td>api</td><td><code>main</code></td><td><span class="badge green"><i class="dot"></i>Live</span></td><td class="num dim">2m ago</td></tr>
+        <tr><td>web</td><td><code>main</code></td><td><span class="badge yellow"><i class="dot"></i>Building</span></td><td class="num dim">5m ago</td></tr>
+        <tr><td>worker</td><td><code>fix/queue</code></td><td><span class="badge red"><i class="dot"></i>Failed</span></td><td class="num dim">1h ago</td></tr>
+      </table>
+    </main>
+  </div>
+</div>
+</body>
+</html>

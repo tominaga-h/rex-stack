@@ -1,19 +1,25 @@
 // Draws a json-render spec as a TUI in a Rex pane, and lets the agent that
 // opened it read and use it over MCP. rexstack tui runs it.
 //
-//   node app.ts check SPEC          prints the problems in a spec
+//   node app.ts check SPEC          prints the problems in a spec, or its pictures
 //   node app.ts show NAME SPEC OUT  draws a spec, and writes the outcome to OUT
 //   node app.ts mcp NAME            the MCP server for the TUI named NAME
 //   node app.ts prompt              how to write a spec
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { defineCatalog, formatSpecIssues, validateSpec, type Spec } from "@json-render/core";
-import { createSession, runTui, standardComponents, type ComponentRenderContext } from "@json-render/tui";
+import {
+  createSession,
+  renderSession,
+  standardComponents,
+  type ComponentRenderContext,
+} from "@json-render/tui";
 import { schema, standardComponentDefinitions } from "@json-render/tui/server";
-import { createImage, drawImage, type Image } from "tui";
+import { runApp, type Theme } from "tui";
 import { agentServer } from "tui/agent";
 import { z } from "zod";
+import { createPictures, type Load } from "./pictures.ts";
 
 const catalog = defineCatalog(schema, {
   components: {
@@ -28,57 +34,32 @@ const catalog = defineCatalog(schema, {
       slots: [],
       events: [],
       description:
-        "Show a picture: a PNG, JPEG, GIF or WebP file, or an HTML or SVG page drawn in a browser width x height CSS pixels (default 1280 x 800). src is a path, absolute or relative to the spec's folder. The picture keeps its shape in the space it gets. size fixes its rows, or its columns in a horizontal Stack. The person can't click in it.",
+        "Show a picture: a PNG, JPEG, GIF or WebP file; an HTML page, drawn in a browser width x height CSS pixels (default 1280 x 800); an SVG drawing; or a Mermaid diagram (.mmd). src is a path, absolute or relative to the spec's folder. The picture keeps its shape, at the top left of the space it gets. size fixes its rows, or its columns in a horizontal Stack. A click on it, or z, shows it alone in the pane. When its file changes, the pane draws it again.",
       example: { src: "layout-a.html", width: 1280, height: 800 },
+    },
+    Gallery: {
+      props: z.object({
+        items: z.array(
+          z.object({
+            src: z.string(),
+            label: z.string().optional(),
+            width: z.number().optional(),
+            height: z.number().optional(),
+          }),
+        ),
+        size: z.number().optional(),
+      }),
+      slots: [],
+      events: [],
+      description:
+        "Show pictures side by side or in a grid, each under its label: options to choose from, or a before and an after. Each item is a picture, as for Image. The gallery picks the columns that make the pictures largest in the pane, so it fits a wide pane and a tall one. A click on a picture, or z, shows it alone in the pane.",
+      example: { items: [{ src: "a.html", label: "A · Sidebar" }, { src: "b.html", label: "B · Top tabs" }] },
     },
   },
   actions: {},
 });
 
-// The folder of the spec, which src paths are relative to.
-let base = process.cwd();
-const pictures = new Map<string, Image>();
-// The size of a cell in pixels, so that a picture takes only the rows its
-// shape needs. Rex reports it, and 1 x 2 is near most fonts.
-let cell = [1, 2];
-
-// picture returns the pixels of an Image's src. rexstack tui pixels draws or
-// decodes it, and keeps the pixels in a file.
-function picture(props: Record<string, unknown>): Image {
-  const src = resolve(base, String(props.src));
-  const size = [Number(props.width ?? 0), Number(props.height ?? 0)].map(String);
-  const key = [src, ...size].join("\0");
-  let found = pictures.get(key);
-  if (!found) {
-    const path = execFileSync(process.env.REXSTACK ?? "rexstack", ["tui", "pixels", src, ...size], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-    const b = readFileSync(path);
-    found = createImage(new Uint8Array(b.buffer, b.byteOffset + 8, b.length - 8), b.readUInt32LE(0), b.readUInt32LE(4));
-    pictures.set(key, found);
-  }
-  return found;
-}
-
-function messageOf(e: unknown): string {
-  const stderr = (e as { stderr?: string }).stderr?.trim();
-  return stderr ? stderr.replace(/^rexstack: /, "") : String(e);
-}
-
-const components = {
-  ...standardComponents,
-  Image: (ctx: ComponentRenderContext) => {
-    try {
-      const image = picture(ctx.node.props);
-      // At the top of its space, so that a label above it stays beside it.
-      const rows = Math.round((ctx.rect.columns * cell[0] * image.height) / (image.width * cell[1]));
-      drawImage(ctx.frame, { ...ctx.rect, rows: Math.max(1, Math.min(ctx.rect.rows, rows)) }, image);
-    } catch (e) {
-      standardComponents.Text({ ...ctx, node: { ...ctx.node, type: "Text", props: { content: messageOf(e) } } });
-    }
-  },
-};
+const rexstack = process.env.REXSTACK ?? "rexstack";
 
 // load reads a spec: one JSON object, or JSON patches one a line, as the
 // prompt asks for.
@@ -110,59 +91,119 @@ function problems(spec: Spec | null): string[] {
     return found.error?.issues.map((i) => `${i.path.join(".")}: ${i.message}`) ?? ["not a valid spec"];
   }
   const issues = validateSpec(spec);
-  if (!issues.valid) {
-    return [formatSpecIssues(issues.issues)];
-  }
-  // Draws each picture now, so that a missing file shows here, and the pane
-  // finds the pixels ready.
-  const missing: string[] = [];
-  for (const [id, element] of Object.entries(spec.elements)) {
-    if (element.type === "Image" && typeof element.props?.src === "string") {
-      try {
-        picture(element.props);
-      } catch (e) {
-        missing.push(`elements.${id}.props.src: ${messageOf(e)}`);
+  return issues.valid ? [] : [formatSpecIssues(issues.issues)];
+}
+
+// picturesOf returns a spec's pictures: their paths and sizes. A src from
+// state is known only when the TUI runs.
+function picturesOf(spec: Spec, base: string) {
+  return Object.values(spec.elements)
+    .flatMap((e) => (e.type === "Image" ? [e.props] : e.type === "Gallery" && Array.isArray(e.props?.items) ? e.props.items : []))
+    .filter((p) => typeof p?.src === "string")
+    .map((p) => ({
+      src: resolve(base, String(p.src)),
+      width: Number(p.width ?? 0) || 0,
+      height: Number(p.height ?? 0) || 0,
+    }));
+}
+
+// pixels has rexstack draw or decode a picture.
+const pixels: Load = (src, width, height) =>
+  new Promise((done, fail) => {
+    execFile(rexstack, ["tui", "pixels", src, String(width), String(height)], (error, stdout, stderr) => {
+      if (error) {
+        fail(new Error(String(stderr).trim().replace(/^rexstack: /, "") || error.message));
+      } else {
+        done(String(stdout).trim());
       }
+    });
+  });
+
+interface Terminal {
+  cell: [number, number];
+  colors: Record<string, string>;
+}
+
+// terminal asks rexstack for the terminal's cell size and colors. It reads
+// the terminal's answers, so it runs before the TUI reads any input.
+function terminal(): Terminal {
+  try {
+    const t = JSON.parse(
+      execFileSync(rexstack, ["tui", "terminal"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }),
+    ) as Terminal;
+    if (!(t.cell[0] > 0 && t.cell[1] > 0)) {
+      t.cell = [1, 2];
     }
+    return t;
+  } catch {
+    // 1 x 2 is near most fonts.
+    return { cell: [1, 2], colors: {} };
   }
-  return missing;
+}
+
+// themeOf draws the TUI in the colors that its pages have. With no colors, it
+// keeps the terminal's own palette.
+function themeOf(c: Record<string, string>): Theme | undefined {
+  if (!c.accent) {
+    return undefined;
+  }
+  return {
+    primary: { fg: c.accent, bold: true },
+    success: { fg: c.green, bold: true },
+    destructive: { fg: c.red, bold: true },
+    muted: { fg: c.dim },
+    highlight: { fg: c.bg, bg: c.accent, bold: true },
+    selected: { fg: c.accent, bold: true },
+    code: { fg: c.orange },
+    link: { fg: c.blue, underline: true },
+    heading: { fg: c.fg, bold: true },
+    border: { fg: c.line },
+    match: { fg: c.bg, bg: c.yellow },
+  };
 }
 
 const [command, ...args] = process.argv.slice(2);
 
-if (command === "check" || command === "show") {
-  base = dirname(resolve(command === "check" ? args[0] : args[1]));
-}
-
 if (command === "check") {
-  const found = problems(await load(args[0]));
-  if (found.length > 0) {
+  const spec = await load(args[0]);
+  const found = problems(spec);
+  if (found.length > 0 || !spec) {
     process.stderr.write(`${found.join("\n")}\n`);
     process.exit(1);
   }
+  process.stdout.write(`${JSON.stringify({ pictures: picturesOf(spec, dirname(resolve(args[0]))) })}\n`);
 } else if (command === "show") {
   const [name, path, out] = args;
-  try {
-    const [w, h] = execFileSync(process.env.REXSTACK ?? "rexstack", ["tui", "cell"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .trim()
-      .split(" ")
-      .map(Number);
-    if (w > 0 && h > 0) {
-      cell = [w, h];
-    }
-  } catch {
-    // Keeps 1 x 2.
-  }
-  const app = runTui({
-    spec: await load(path),
+  const { cell, colors } = terminal();
+  const session = createSession({ spec: await load(path) });
+  let app: ReturnType<typeof runApp> | undefined;
+  const pictures = createPictures({ base: dirname(resolve(path)), cell, load: pixels, redraw: () => app?.redraw() });
+  const components = {
+    ...standardComponents,
+    Image: (ctx: ComponentRenderContext) => pictures.draw(ctx.frame, ctx.rect, ctx.node.props),
+    Gallery: (ctx: ComponentRenderContext) => pictures.gallery(ctx.frame, ctx.rect, ctx.node.props),
+  };
+  app = runApp({
     mouse: true,
-    components,
+    theme: themeOf(colors),
     agent: agentServer({ name, allow: () => true }),
+    keys: (key) => pictures.key(key),
+    view: (frame) => {
+      pictures.begin();
+      if (!pictures.zoomed(frame)) {
+        renderSession(frame, session, components);
+      }
+    },
   });
-  const outcome = await app.done();
+  const unsubscribe = session.subscribe(() => (session.status.phase === "closed" ? app?.stop() : app?.redraw()));
+  if (session.status.phase === "closed") {
+    app.stop();
+  }
+  const unwatch = pictures.watch(500);
+  const exitCode = await app.done();
+  unsubscribe();
+  unwatch();
+  const outcome = session.outcome ?? { exitCode, result: undefined, state: session.state };
   writeFileSync(out, JSON.stringify(outcome));
   process.exit(outcome.exitCode);
 } else if (command === "mcp") {

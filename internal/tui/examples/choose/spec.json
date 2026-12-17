@@ -1,0 +1,15 @@
+{
+  "root": "main",
+  "state": {"note": ""},
+  "elements": {
+    "main": {"type": "Stack", "props": {"direction": "vertical", "gap": 1, "padding": [1, 2]}, "children": ["question", "hint", "options", "note", "buttons"]},
+    "question": {"type": "Text", "props": {"content": "Which layout for the deploys page?", "tone": "heading"}, "children": []},
+    "hint": {"type": "Text", "props": {"content": "Click a picture to see it larger.", "tone": "muted"}, "children": []},
+    "options": {"type": "Gallery", "props": {"items": [{"src": "a.html", "label": "A · Sidebar", "width": 1024, "height": 640}, {"src": "b.html", "label": "B · Top tabs", "width": 1024, "height": 640}]}, "children": []},
+    "note": {"type": "Input", "props": {"label": "Or say what to change", "placeholder": "B, with the stats from A", "value": {"$bindState": "/note"}}, "children": []},
+    "buttons": {"type": "Stack", "props": {"direction": "horizontal", "gap": 2}, "children": ["pick-a", "pick-b", "send"]},
+    "pick-a": {"type": "Button", "props": {"label": "Pick A", "tone": "primary"}, "on": {"press": {"action": "exit", "params": {"result": "A"}}}, "children": []},
+    "pick-b": {"type": "Button", "props": {"label": "Pick B", "tone": "primary"}, "on": {"press": {"action": "exit", "params": {"result": "B"}}}, "children": []},
+    "send": {"type": "Button", "props": {"label": "Send note"}, "visible": {"$state": "/note"}, "on": {"press": {"action": "exit", "params": {"result": "note"}}}, "children": []}
+  }
+}

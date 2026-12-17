@@ -1,0 +1,14 @@
+{
+  "root": "main",
+  "state": {"question": ""},
+  "elements": {
+    "main": {"type": "Stack", "props": {"direction": "vertical", "gap": 1, "padding": [1, 2]}, "children": ["title", "text", "diagram", "question", "buttons"]},
+    "title": {"type": "Text", "props": {"content": "How a request reaches the data", "tone": "heading"}, "children": []},
+    "diagram": {"type": "Image", "props": {"src": "flow.mmd"}, "children": []},
+    "text": {"type": "Markdown", "props": {"content": "The **edge cache** answers most requests. On a miss, the API reads Postgres and fills the cache, so the next request is a hit. Only the API and Postgres are in one region."}, "children": []},
+    "question": {"type": "Input", "props": {"label": "Ask about it", "placeholder": "What happens when the cache is cold?", "value": {"$bindState": "/question"}}, "children": []},
+    "buttons": {"type": "Stack", "props": {"direction": "horizontal", "gap": 2}, "children": ["ok", "ask"]},
+    "ok": {"type": "Button", "props": {"label": "Got it", "tone": "primary"}, "on": {"press": {"action": "exit", "params": {"result": "ok"}}}, "children": []},
+    "ask": {"type": "Button", "props": {"label": "Ask"}, "visible": {"$state": "/question"}, "on": {"press": {"action": "exit", "params": {"result": "question"}}}, "children": []}
+  }
+}

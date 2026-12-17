@@ -1,0 +1,10 @@
+flowchart LR
+  browser([Browser]) --> edge[Edge cache]
+  edge -->|hit| browser
+  edge -->|miss| api[API server]
+  api --> db[(Postgres)]
+  api -->|fills| edge
+  subgraph region [One region]
+    api
+    db
+  end

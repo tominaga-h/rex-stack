@@ -195,8 +195,6 @@ Claude Code can open a terminal UI that it writes for the task, in a pane to the
   <img src=".github/assets/film-tui.png" width="100%" alt="Claude Code opened a TUI beside its pane that lists the open issues of omarchy-spaces, with buttons to work on one or cancel" />
 </p>
 
-The TUI can show real pictures: image files, and HTML or SVG pages that Chrome draws. Rex draws them with the kitty graphics protocol, so you see the picture itself. Claude uses them on its own when a picture says more than text, such as two layouts to choose from, a diagram, or screenshots of a change. Ask it to show you something, and it does the same. Pages need Google Chrome, Chromium, Brave or Edge.
-
 Claude writes the UI as a [json-render](https://github.com/vercel-labs/json-render) spec. `@json-render/tui` draws it, and its MCP server gives Claude two tools: `snapshot` reads the screen, the controls and the state, and `act` focuses, types and presses. Each pane's Claude reaches only the TUI it opened.
 
 Set it up once, with the action "TUIs: Set Up Claude Code" in rexlauncher, or:
@@ -205,7 +203,18 @@ Set it up once, with the action "TUIs: Set Up Claude Code" in rexlauncher, or:
 ~/.local/share/rexd/plugins/tornikegomareli.rex-stack/bin/rexstack tui setup
 ```
 
-This adds the `rex-tui` MCP server to Claude Code for all projects, with `claude mcp add --scope user`, and the skill `~/.claude/skills/rex-tui`, which tells Claude how to write a spec and open it. To remove it, run `claude mcp remove rex-tui --scope user` and delete the skill's folder.
+This adds the `rex-tui` MCP server to Claude Code for all projects, with `claude mcp add --scope user`, and the skill `~/.claude/skills/rex-tui`, which tells Claude how to write a spec and open it, with examples to start from. After you update rex-stack, run it again to update the skill. To remove it, run `claude mcp remove rex-tui --scope user` and delete the skill's folder.
+
+### Pictures
+
+The TUI shows real pictures, in the colors of your Rex theme: image files, HTML pages, SVG drawings and Mermaid diagrams. Rex draws them with the kitty graphics protocol, so you see the picture itself. Claude shows them on its own when a picture says more than text: two or three layouts to choose from, a diagram of how parts connect, or screenshots before and after a change. Ask it to show you something, and it does the same.
+
+- A gallery puts pictures side by side or one above the other, whichever makes them larger in the pane. A TUI with pictures takes 60% of the space beside the agent.
+- Click a picture, or press `z`, to see it alone in the pane. `←` `→` go to the other pictures, and `esc` goes back.
+- While the TUI is open, ask Claude in its pane for a change. It edits the picture's file, and the pane draws it again in place.
+- Claude's pages link a style sheet in your theme's colors, with frames for a browser window and a phone, and common parts such as cards, buttons, badges and tabs. `rexstack tui render FILE` draws a page as the pane will, as a PNG, so Claude can look at it first.
+
+Pages and diagrams need Google Chrome, Chromium, Brave or Edge. Mermaid 12.4.1 comes with rex-stack, in `tui/vendor`.
 
 ## Snapshots
 

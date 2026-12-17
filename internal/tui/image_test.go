@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -47,5 +48,38 @@ func TestPixelsRefusesAFileThatIsNoPicture(t *testing.T) {
 	}
 	if _, err := Pixels(filepath.Join(t.TempDir(), "gone.png"), 0, 0); err == nil {
 		t.Error("a missing file gave pixels")
+	}
+}
+
+func TestTrimCutsTheClearEdgesAndKeepsAMargin(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 400, 300))
+	for y := 100; y < 150; y++ {
+		for x := 200; x < 260; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{G: 255, A: 255})
+		}
+	}
+	if got, want := trim(img).Bounds(), image.Rect(168, 68, 292, 182); got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	clear := image.NewNRGBA(image.Rect(0, 0, 40, 30))
+	if got := trim(clear).Bounds(); got != clear.Bounds() {
+		t.Errorf("a clear picture became %v", got)
+	}
+}
+
+func TestCheckPictureNamesWhatIsWrong(t *testing.T) {
+	dir := t.TempDir()
+	notes := filepath.Join(dir, "notes.txt")
+	os.WriteFile(notes, []byte("hello"), 0o644)
+	if err := CheckPicture(notes); err == nil || !strings.Contains(err.Error(), "no picture") {
+		t.Errorf("a text file: %v", err)
+	}
+	if err := CheckPicture(filepath.Join(dir, "gone.png")); err == nil || !strings.Contains(err.Error(), "no such file") {
+		t.Errorf("a missing file: %v", err)
+	}
+	for src, want := range map[string]kind{"a.PNG": photo, "a.html": page, "a.svg": vector, "a.mmd": diagram, "a.pdf": unknown} {
+		if got := kindOf(src); got != want {
+			t.Errorf("kindOf(%s) = %v, want %v", src, got, want)
+		}
 	}
 }

@@ -4,11 +4,12 @@
 package tui
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,33 +26,56 @@ const server = "rex-tui"
 //go:embed SKILL.md
 var skill string
 
-// node returns the command that runs app.ts. With every part of rex-stack,
-// app.ts is in the tui folder beside the bin folder of rexstack; with the TUI
-// part alone, it is beside the bin folder.
+// examples are the TUIs that the skill starts from.
+//
+//go:embed examples
+var examples embed.FS
+
+// node returns the command that runs app.ts.
 func node(args ...string) (*exec.Cmd, error) {
 	bin, err := exec.LookPath("node")
 	if err != nil {
 		return nil, errors.New("rexstack tui needs Node.js 24 or later")
 	}
-	exe, err := os.Executable()
+	dir, err := appDir()
 	if err != nil {
 		return nil, err
 	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil {
+		return nil, fmt.Errorf("run npm ci in %s", dir)
+	}
+	exe, err := executable()
+	if err != nil {
 		return nil, err
+	}
+	cmd := exec.Command(bin, append([]string{filepath.Join(dir, "app.ts")}, args...)...)
+	// app.ts runs rexstack tui terminal and pixels.
+	cmd.Env = append(os.Environ(), "REXSTACK="+exe)
+	return cmd, nil
+}
+
+// appDir is the folder of app.ts. With every part of rex-stack, it is the tui
+// folder beside the bin folder of rexstack; with the TUI part alone, it holds
+// the bin folder.
+func appDir() (string, error) {
+	exe, err := executable()
+	if err != nil {
+		return "", err
 	}
 	plugin := filepath.Dir(filepath.Dir(exe))
 	dir := filepath.Join(plugin, "tui")
 	if _, err := os.Stat(filepath.Join(dir, "app.ts")); err != nil {
 		dir = plugin
 	}
-	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil {
-		return nil, fmt.Errorf("run npm ci in %s", dir)
+	return dir, nil
+}
+
+func executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
 	}
-	cmd := exec.Command(bin, append([]string{filepath.Join(dir, "app.ts")}, args...)...)
-	// app.ts runs rexstack tui pixels for the pictures.
-	cmd.Env = append(os.Environ(), "REXSTACK="+exe)
-	return cmd, nil
+	return filepath.EvalSymlinks(exe)
 }
 
 // name is the TUI's name for MCP. It comes from the agent's pane, so an agent
@@ -76,8 +100,36 @@ func Open(spec string, out io.Writer) error {
 		return err
 	}
 	check.Stderr = os.Stderr
-	if err := check.Run(); err != nil {
+	b, err := check.Output()
+	if err != nil {
 		return errors.New("the spec has the problems above")
+	}
+	// check prints the pictures of the spec.
+	var found struct {
+		Pictures []struct {
+			Src           string
+			Width, Height int
+		} `json:"pictures"`
+	}
+	if err := json.Unmarshal(b, &found); err != nil {
+		return fmt.Errorf("app.ts check: %v", err)
+	}
+	var problems []string
+	for _, p := range found.Pictures {
+		if err := CheckPicture(p.Src); err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "\n"))
+	}
+	// Starts the pictures now, while the pane opens. The pane asks for the
+	// same pictures and waits for these.
+	if err := ensureSheet(); err != nil {
+		return err
+	}
+	for _, p := range found.Pictures {
+		go Pixels(p.Src, p.Width, p.Height)
 	}
 	place, err := rex.Locate(block)
 	if err != nil {
@@ -102,6 +154,14 @@ func Open(spec string, out io.Writer) error {
 	pane, err := rex.Split(place.Session, block, "tui", args, true)
 	if err != nil {
 		return err
+	}
+	// Pictures need room, so a TUI with pictures takes 60% of the space it
+	// shares with the agent's pane.
+	if len(found.Pictures) > 0 {
+		rex.Call(place.Session, "session.resize_pane", map[string]any{
+			"session_id": place.Session, "direction": "horizontal",
+			"before_block_id": block, "after_block_id": pane, "ratio": 0.4,
+		}, nil)
 	}
 	// The TUI writes its outcome, then exits, and Rex closes its pane.
 	for {
@@ -160,11 +220,32 @@ func Setup(bin string) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	text := strings.ReplaceAll(skill, "REXSTACK", "'"+bin+"'")
-	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(text), 0o644); err != nil {
+	fill := strings.NewReplacer("REXSTACK", "'"+bin+"'", "REXCSS", SheetPath(), "EXAMPLES", filepath.Join(dir, "examples")).Replace
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(fill(skill)), 0o644); err != nil {
 		return nil, err
 	}
-	return append(lines, "wrote the skill "+filepath.Join(dir, "SKILL.md")), nil
+	// The examples' pages link the style sheet, so it must exist.
+	if err := ensureSheet(); err != nil {
+		return nil, err
+	}
+	err = fs.WalkDir(examples, "examples", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := examples.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		to := filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(to, []byte(fill(string(b))), 0o644)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return append(lines, "wrote the skill "+filepath.Join(dir, "SKILL.md"), "wrote its examples in "+filepath.Join(dir, "examples")), nil
 }
 
 func hasServer(config string) (bool, error) {

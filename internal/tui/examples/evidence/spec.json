@@ -1,0 +1,14 @@
+{
+  "root": "main",
+  "state": {"note": ""},
+  "elements": {
+    "main": {"type": "Stack", "props": {"direction": "vertical", "gap": 1, "padding": [1, 2]}, "children": ["title", "hint", "pictures", "note", "buttons"]},
+    "title": {"type": "Text", "props": {"content": "The header fits on small phones now", "tone": "heading"}, "children": []},
+    "hint": {"type": "Text", "props": {"content": "iPhone 16, 390 x 844. Click a picture to see it larger.", "tone": "muted"}, "children": []},
+    "pictures": {"type": "Gallery", "props": {"items": [{"src": "before.html", "label": "Before", "width": 470, "height": 924}, {"src": "after.html", "label": "After", "width": 470, "height": 924}]}, "children": []},
+    "note": {"type": "Input", "props": {"label": "Note", "placeholder": "Optional", "value": {"$bindState": "/note"}}, "children": []},
+    "buttons": {"type": "Stack", "props": {"direction": "horizontal", "gap": 2}, "children": ["approve", "reject"]},
+    "approve": {"type": "Button", "props": {"label": "Approve", "tone": "success"}, "on": {"press": {"action": "exit", "params": {"result": "approve"}}}, "children": []},
+    "reject": {"type": "Button", "props": {"label": "Reject", "tone": "destructive"}, "on": {"press": {"action": "exit", "params": {"result": "reject"}}}, "children": []}
+  }
+}
