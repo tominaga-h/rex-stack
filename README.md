@@ -195,6 +195,8 @@ Claude Code can open a terminal UI that it writes for the task, in a pane to the
   <img src=".github/assets/film-tui.png" width="100%" alt="Claude Code opened a TUI beside its pane that lists the open issues of omarchy-spaces, with buttons to work on one or cancel" />
 </p>
 
+The TUI can show real pictures: image files, and HTML or SVG pages that Chrome draws. Rex draws them with the kitty graphics protocol, so you see the picture itself. Claude uses them on its own when a picture says more than text, such as two layouts to choose from, a diagram, or screenshots of a change. Ask it to show you something, and it does the same. Pages need Google Chrome, Chromium, Brave or Edge.
+
 Claude writes the UI as a [json-render](https://github.com/vercel-labs/json-render) spec. `@json-render/tui` draws it, and its MCP server gives Claude two tools: `snapshot` reads the screen, the controls and the state, and `act` focuses, types and presses. Each pane's Claude reaches only the TUI it opened.
 
 Set it up once, with the action "TUIs: Set Up Claude Code" in rexlauncher, or:

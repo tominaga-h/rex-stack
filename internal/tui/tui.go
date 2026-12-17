@@ -48,7 +48,10 @@ func node(args ...string) (*exec.Cmd, error) {
 	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil {
 		return nil, fmt.Errorf("run npm ci in %s", dir)
 	}
-	return exec.Command(bin, append([]string{filepath.Join(dir, "app.ts")}, args...)...), nil
+	cmd := exec.Command(bin, append([]string{filepath.Join(dir, "app.ts")}, args...)...)
+	// app.ts runs rexstack tui pixels for the pictures.
+	cmd.Env = append(os.Environ(), "REXSTACK="+exe)
+	return cmd, nil
 }
 
 // name is the TUI's name for MCP. It comes from the agent's pane, so an agent
@@ -91,7 +94,12 @@ func Open(spec string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	pane, err := rex.Split(place.Session, block, "tui", show.Args, true)
+	// Rex draws pictures with the kitty graphics protocol's placeholders, as
+	// Ghostty does, and tui draws them only for TERM xterm-ghostty or
+	// xterm-kitty with true color. TERM changes nothing else in tui. Rex starts
+	// the pane, so the pane gets REXSTACK, the last of show.Env, here too.
+	args := append([]string{"/usr/bin/env", "TERM=xterm-ghostty", "COLORTERM=truecolor", show.Env[len(show.Env)-1]}, show.Args...)
+	pane, err := rex.Split(place.Session, block, "tui", args, true)
 	if err != nil {
 		return err
 	}
