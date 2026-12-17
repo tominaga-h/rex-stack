@@ -110,6 +110,7 @@ func Open(spec string, out io.Writer) error {
 			Src           string
 			Width, Height int
 		} `json:"pictures"`
+		Wide bool `json:"wide"` // a dashboard
 	}
 	if err := json.Unmarshal(b, &found); err != nil {
 		return fmt.Errorf("app.ts check: %v", err)
@@ -155,12 +156,16 @@ func Open(spec string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Pictures need room, so a TUI with pictures takes 60% of the space it
-	// shares with the agent's pane.
-	if len(found.Pictures) > 0 {
+	// Pictures and dashboards need room: a TUI with pictures takes 60% of the
+	// space it shares with the agent's pane, and a dashboard 65%.
+	if len(found.Pictures) > 0 || found.Wide {
+		ratio := 0.4
+		if found.Wide {
+			ratio = 0.35
+		}
 		rex.Call(place.Session, "session.resize_pane", map[string]any{
 			"session_id": place.Session, "direction": "horizontal",
-			"before_block_id": block, "after_block_id": pane, "ratio": 0.4,
+			"before_block_id": block, "after_block_id": pane, "ratio": ratio,
 		}, nil)
 	}
 	// The TUI writes its outcome, then exits, and Rex closes its pane.

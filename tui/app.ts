@@ -19,6 +19,7 @@ import { schema, standardComponentDefinitions } from "@json-render/tui/server";
 import { runApp, type Theme } from "tui";
 import { agentServer } from "tui/agent";
 import { z } from "zod";
+import { kit, kitDefinitions, live, setColors } from "./kit.ts";
 import { createPictures, type Load } from "./pictures.ts";
 
 const catalog = defineCatalog(schema, {
@@ -55,11 +56,46 @@ const catalog = defineCatalog(schema, {
         "Show pictures side by side or in a grid, each under its label: options to choose from, or a before and an after. Each item is a picture, as for Image. The gallery picks the columns that make the pictures largest in the pane, so it fits a wide pane and a tall one. A click on a picture, or z, shows it alone in the pane.",
       example: { items: [{ src: "a.html", label: "A · Sidebar" }, { src: "b.html", label: "B · Top tabs" }] },
     },
+    ...kitDefinitions,
   },
   actions: {},
 });
 
 const rexstack = process.env.REXSTACK ?? "rexstack";
+
+// A command whose output, JSON, goes into the TUI's state at a path, again
+// and again: the live data of a dashboard.
+interface Source {
+  command: string;
+  state: string;
+  every: number; // seconds
+}
+
+// The sources of the spec last loaded. json-render does not know them, so
+// load takes them out of the spec.
+let sources: Source[] = [];
+let sourceProblems: string[] = [];
+
+function takeSources(spec: Record<string, unknown>) {
+  const raw = spec.sources;
+  delete spec.sources;
+  sources = [];
+  sourceProblems = [];
+  if (raw === undefined) {
+    return;
+  }
+  if (!Array.isArray(raw)) {
+    sourceProblems.push("sources: a list of { command, state, every }");
+    return;
+  }
+  raw.forEach((s, i) => {
+    if (!s || typeof s.command !== "string" || typeof s.state !== "string" || !s.state.startsWith("/")) {
+      sourceProblems.push(`sources.${i}: needs a command, and a state path that starts with /`);
+      return;
+    }
+    sources.push({ command: s.command, state: s.state, every: Math.max(1, Number(s.every) || 5) });
+  });
+}
 
 // load reads a spec: one JSON object, or JSON patches one a line, as the
 // prompt asks for.
@@ -68,6 +104,7 @@ async function load(path: string): Promise<Spec | null> {
   try {
     const spec = JSON.parse(text);
     if (spec && typeof spec === "object" && "root" in spec) {
+      takeSources(spec);
       return spec;
     }
   } catch {
@@ -82,9 +119,29 @@ async function load(path: string): Promise<Spec | null> {
   return session.spec;
 }
 
+// run runs a source's command in the spec's folder, and returns its JSON.
+function run(source: Source, dir: string): Promise<unknown> {
+  return new Promise((done, fail) => {
+    execFile("/bin/sh", ["-c", source.command], { cwd: dir, timeout: 30_000, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+      if (error) {
+        fail(new Error(String(stderr).trim() || error.message));
+        return;
+      }
+      try {
+        done(JSON.parse(String(stdout)));
+      } catch {
+        fail(new Error(`it printed no JSON: ${String(stdout).slice(0, 80)}`));
+      }
+    });
+  });
+}
+
 function problems(spec: Spec | null): string[] {
   if (!spec) {
     return ["the file has no spec: no JSON object with a root, and no patches"];
+  }
+  if (sourceProblems.length > 0) {
+    return sourceProblems;
   }
   const found = catalog.validate(spec);
   if (!found.success) {
@@ -167,19 +224,29 @@ const [command, ...args] = process.argv.slice(2);
 if (command === "check") {
   const spec = await load(args[0]);
   const found = problems(spec);
+  // Each source runs once, so that a command that fails shows here.
+  const dir = dirname(resolve(args[0]));
+  for (const [i, source] of sources.entries()) {
+    await run(source, dir).catch((e: Error) => found.push(`sources.${i} (${source.command}): ${e.message}`));
+  }
   if (found.length > 0 || !spec) {
     process.stderr.write(`${found.join("\n")}\n`);
     process.exit(1);
   }
-  process.stdout.write(`${JSON.stringify({ pictures: picturesOf(spec, dirname(resolve(args[0]))) })}\n`);
+  // A dashboard needs room, as pictures do.
+  const wide = Object.values(spec.elements).some((e) => e.type === "Board");
+  process.stdout.write(`${JSON.stringify({ pictures: picturesOf(spec, dirname(resolve(args[0]))), wide })}\n`);
 } else if (command === "show") {
   const [name, path, out] = args;
   const { cell, colors } = terminal();
-  const session = createSession({ spec: await load(path) });
+  setColors(colors);
+  const spec = await load(path);
+  const session = createSession({ spec });
   let app: ReturnType<typeof runApp> | undefined;
   const pictures = createPictures({ base: dirname(resolve(path)), cell, load: pixels, redraw: () => app?.redraw() });
   const components = {
     ...standardComponents,
+    ...kit,
     Image: (ctx: ComponentRenderContext) => pictures.draw(ctx.frame, ctx.rect, ctx.node.props),
     Gallery: (ctx: ComponentRenderContext) => pictures.gallery(ctx.frame, ctx.rect, ctx.node.props),
   };
@@ -200,9 +267,24 @@ if (command === "check") {
     app.stop();
   }
   const unwatch = pictures.watch(500);
+  // Live data: each source's JSON goes into the state, now and on its interval.
+  const dir = dirname(resolve(path));
+  const timers = sources.map((source) => {
+    const pull = () => run(source, dir).then((v) => session.setValue(source.state, v), () => {});
+    pull();
+    return setInterval(pull, source.every * 1000);
+  });
+  // Parts that move all the time are drawn twenty times a second.
+  const types = Object.values(spec?.elements ?? {}).map((e) => e.type);
+  if (live(types)) {
+    timers.push(setInterval(() => app?.redraw(), 50));
+  }
   const exitCode = await app.done();
   unsubscribe();
   unwatch();
+  for (const t of timers) {
+    clearInterval(t);
+  }
   const outcome = session.outcome ?? { exitCode, result: undefined, state: session.state };
   writeFileSync(out, JSON.stringify(outcome));
   process.exit(outcome.exitCode);

@@ -1,0 +1,20 @@
+{
+  "root": "board",
+  "state": {"a": {}},
+  "sources": [{"command": "python3 activity.py .", "state": "/a", "every": 30}],
+  "elements": {
+    "board": {"type": "Board", "props": {}, "children": ["header", "stats", "middle", "bottom"]},
+    "header": {"type": "Header", "props": {"title": "rex-stack", "subtitle": "the last 30 days", "ramp": "sunset"}, "children": []},
+    "stats": {"type": "Row", "props": {}, "children": ["commits", "added", "removed", "authors"]},
+    "commits": {"type": "Stat", "props": {"label": "Commits", "value": {"$state": "/a/commits"}, "format": "int", "color": "violet", "history": {"$state": "/a/daily"}}, "children": []},
+    "added": {"type": "Stat", "props": {"label": "Added", "value": {"$state": "/a/added"}, "format": "compact", "color": "green"}, "children": []},
+    "removed": {"type": "Stat", "props": {"label": "Removed", "value": {"$state": "/a/removed"}, "format": "compact", "color": "red"}, "children": []},
+    "authors": {"type": "Stat", "props": {"label": "Authors", "value": {"$state": "/a/authors"}, "format": "int", "color": "blue"}, "children": []},
+    "middle": {"type": "Row", "props": {}, "children": ["chart", "languages"]},
+    "chart": {"type": "AreaChart", "props": {"title": "Commits a day", "series": {"$state": "/a/series"}, "ramp": "sunset", "labels": ["30 days ago", "today"], "weight": 3}, "children": []},
+    "languages": {"type": "Bars", "props": {"title": "By language", "items": {"$state": "/a/languages"}, "format": "compact", "ramp": "aurora", "weight": 2}, "children": []},
+    "bottom": {"type": "Row", "props": {}, "children": ["week", "files"]},
+    "week": {"type": "Heatmap", "props": {"title": "When commits happen", "rows": {"$state": "/a/week"}, "ramp": "heat"}, "children": []},
+    "files": {"type": "Bars", "props": {"title": "Busiest files", "items": {"$state": "/a/files"}, "format": "compact", "ramp": "ocean"}, "children": []}
+  }
+}

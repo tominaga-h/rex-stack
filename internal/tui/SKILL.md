@@ -1,6 +1,6 @@
 ---
 name: rex-tui
-description: Opens a terminal UI that you write as a json-render spec, in a Rex pane beside yours, and reads and uses it with the rex-tui MCP tools. It has buttons, lists, forms, tables, charts, and real pictures in the person's colors - image files, HTML pages, SVG drawings and Mermaid diagrams. Use it when the person asks for a TUI or asks you to show them something. Use it on your own, without being asked, when a picture says more than text - when the person asks how a screen, a page or a part of a UI should look or be laid out (draw two or three options, and let them pick), when a diagram explains how parts or steps connect, or when screenshots prove a visual change. Also use it for choices and forms, such as approving a deploy, picking items or filling in values.
+description: Opens a terminal UI that you write as a json-render spec, in a Rex pane beside yours, and reads and uses it with the rex-tui MCP tools. It draws live dashboards in color and motion (large numbers that count up, gradient charts, bars, heatmaps, status ticks, fed by commands you write), real pictures in the person's colors (image files, HTML pages, SVG drawings, Mermaid diagrams), buttons, lists and forms. Use it when the person asks for a TUI or asks you to show them something. Use it on your own, without being asked, when a picture or a dashboard says more than text - when you show numbers, results, measurements or history; when the person asks how a screen or a part of a UI should look (draw two or three options, and let them pick); when a diagram explains how parts or steps connect; or when screenshots prove a visual change. Also use it for choices and forms, such as approving a deploy or picking items.
 ---
 
 # Rex TUI
@@ -14,6 +14,15 @@ description: Opens a terminal UI that you write as a json-render spec, in a Rex 
 5. When the TUI closes, the command prints the outcome as JSON: `exitCode`, `result` and `state`. Continue from it.
 
 Give each button that ends the TUI an `exit` action, with a `result` that says what the person chose. If the person closes the pane, the command prints no outcome and says so.
+
+## Dashboards
+
+When you show numbers - results, metrics, measurements, history - draw a dashboard, not a table or text. Start from `EXAMPLES/dashboard`: `activity.py` prints a repository's last 30 days as JSON, and `spec.json` shows them. Copy the folder into the repository, and change it.
+
+- A `Board` is the root. Put a `Header` first, then a `Row` of 3 or 4 `Stat`s, then a `Row` or two of `AreaChart`, `Bars`, `Uptime` and `Heatmap`. Header, Stats, Bars, Uptime and Heatmap take the rows they need, and AreaCharts share the rest. A Row wraps its parts onto more lines when the pane is narrow.
+- Data comes from `sources`, at the top of the spec, beside `root`: `[{"command": "python3 data.py", "state": "/d", "every": 10}]`. The command runs in the spec's folder and prints JSON, which goes into the state at `state`, now and every `every` seconds. Bind the parts to it with `{"$state": "/d/..."}`. Write the command so that it prints exactly the shapes the parts take. `tui open` runs each source once first, and prints its error if it fails. Use one JSON object for the spec, not patches.
+- The parts move by themselves: numbers count up, charts draw in, bars grow, and they move again when the data changes. Give each part a hue with `color` (accent, green, yellow, red, blue, violet, orange, pink) or a gradient with `ramp` (aurora, ocean, sunset, fire, heat, status). Give different things different hues.
+- Cards are narrow. Keep a Stat's label to one or two words, and titles short. Show one thing in each AreaChart: one series is an area filled with a gradient.
 
 ## Pictures
 

@@ -205,6 +205,12 @@ Set it up once, with the action "TUIs: Set Up Claude Code" in rexlauncher, or:
 
 This adds the `rex-tui` MCP server to Claude Code for all projects, with `claude mcp add --scope user`, and the skill `~/.claude/skills/rex-tui`, which tells Claude how to write a spec and open it, with examples to start from. After you update rex-stack, run it again to update the skill. To remove it, run `claude mcp remove rex-tui --scope user` and delete the skill's folder.
 
+### Dashboards
+
+When Claude shows numbers, such as results, measurements or a repository's history, it draws a live dashboard in color and motion. Large digits count up, area charts fill with a gradient and draw themselves in, and bars grow into place. Status ticks and heatmaps show history at a glance.
+
+The data comes from commands that Claude writes. Each one prints JSON, and the TUI runs it again on an interval, so the dashboard stays live. A dashboard takes 65% of the space beside the agent, and its rows wrap when the pane is narrow. Ask "show me what happened in this repo" to see one: the skill's example draws a repository's last 30 days from `git log`.
+
 ### Pictures
 
 The TUI shows real pictures, in the colors of your Rex theme: image files, HTML pages, SVG drawings and Mermaid diagrams. Rex draws them with the kitty graphics protocol, so you see the picture itself. Claude shows them on its own when a picture says more than text: two or three layouts to choose from, a diagram of how parts connect, or screenshots before and after a change. Ask it to show you something, and it does the same.
