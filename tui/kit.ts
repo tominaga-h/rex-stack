@@ -342,8 +342,10 @@ function header(ctx: ComponentRenderContext) {
   [...title].forEach((ch, i) => {
     text(frame, rect.x + i, rect.y, ch, fg(along(ramp, (i / Math.max(1, title.length - 1) + t * 0.15) % 1), { bold: true }), rect);
   });
+  const clockWidth = p.live !== false ? 17 : 0;
   if (p.subtitle) {
-    text(frame, rect.x + widthOf(title) + 2, rect.y, String(p.subtitle), fg(P.dim as RGB), rect);
+    const room = rect.columns - widthOf(title) - 2 - clockWidth;
+    text(frame, rect.x + widthOf(title) + 2, rect.y, truncate(String(p.subtitle), Math.max(0, room)), fg(P.dim as RGB), rect);
   }
   if (p.live !== false) {
     const clock = new Date().toTimeString().slice(0, 8);
@@ -450,6 +452,14 @@ function spark(frame: Frame, rect: Rect, values: number[], ramp: RGB[]) {
 function fill(frame: Frame, rect: Rect, values: number[], min: number, max: number, ramp: RGB[], reveal: number) {
   const H = rect.rows;
   const span = max - min || 1;
+  // More values than columns: each column is the mean of its values.
+  if (values.length > rect.columns * 2) {
+    const per = values.length / rect.columns;
+    values = Array.from({ length: rect.columns }, (_, x) => {
+      const part = values.slice(Math.floor(x * per), Math.max(Math.floor(x * per) + 1, Math.floor((x + 1) * per)));
+      return part.reduce((a, b) => a + b, 0) / part.length;
+    });
+  }
   for (let x = 0; x < Math.floor(rect.columns * reveal); x++) {
     const h = Math.max(0, Math.min(H, ((sample(values, x, rect.columns) - min) / span) * H));
     const full = Math.floor(h);
