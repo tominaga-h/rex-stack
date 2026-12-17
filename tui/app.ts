@@ -6,7 +6,7 @@
 //   node app.ts mcp NAME            the MCP server for the TUI named NAME
 //   node app.ts prompt              how to write a spec
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { defineCatalog, formatSpecIssues, validateSpec, type Spec } from "@json-render/core";
 import {
@@ -240,16 +240,46 @@ if (command === "check") {
   const [name, path, out] = args;
   const { cell, colors } = terminal();
   setColors(colors);
-  const spec = await load(path);
-  const session = createSession({ spec });
+  const dir = dirname(resolve(path));
   let app: ReturnType<typeof runApp> | undefined;
-  const pictures = createPictures({ base: dirname(resolve(path)), cell, load: pixels, redraw: () => app?.redraw() });
+  const pictures = createPictures({ base: dir, cell, load: pixels, redraw: () => app?.redraw() });
   const components = {
     ...standardComponents,
     ...kit,
     Image: (ctx: ComponentRenderContext) => pictures.draw(ctx.frame, ctx.rect, ctx.node.props),
     Gallery: (ctx: ComponentRenderContext) => pictures.gallery(ctx.frame, ctx.rect, ctx.node.props),
   };
+
+  // The spec runs in a session, with its sources and timers. When the spec's
+  // file changes, a new session takes its place, so the agent can change an
+  // open TUI. Parts keep their motion: numbers move from where they were.
+  let session = createSession({ spec: null });
+  let stop = () => {};
+  const start = (spec: Spec | null) => {
+    stop();
+    const next = createSession({ spec });
+    const unsubscribe = next.subscribe(() => (next.status.phase === "closed" ? app?.stop() : app?.redraw()));
+    // Live data: each source's JSON goes into the state, now and on its interval.
+    const timers = sources.map((source) => {
+      const pull = () => run(source, dir).then((v) => next.setValue(source.state, v), () => {});
+      pull();
+      return setInterval(pull, source.every * 1000);
+    });
+    // Parts that move all the time are drawn twenty times a second.
+    if (live(Object.values(spec?.elements ?? {}).map((e) => e.type))) {
+      timers.push(setInterval(() => app?.redraw(), 50));
+    }
+    session = next;
+    stop = () => {
+      unsubscribe();
+      for (const t of timers) {
+        clearInterval(t);
+      }
+    };
+    app?.redraw();
+  };
+  start(await load(path));
+
   app = runApp({
     mouse: true,
     theme: themeOf(colors),
@@ -262,29 +292,34 @@ if (command === "check") {
       }
     },
   });
-  const unsubscribe = session.subscribe(() => (session.status.phase === "closed" ? app?.stop() : app?.redraw()));
   if (session.status.phase === "closed") {
     app.stop();
   }
   const unwatch = pictures.watch(500);
-  // Live data: each source's JSON goes into the state, now and on its interval.
-  const dir = dirname(resolve(path));
-  const timers = sources.map((source) => {
-    const pull = () => run(source, dir).then((v) => session.setValue(source.state, v), () => {});
-    pull();
-    return setInterval(pull, source.every * 1000);
-  });
-  // Parts that move all the time are drawn twenty times a second.
-  const types = Object.values(spec?.elements ?? {}).map((e) => e.type);
-  if (live(types)) {
-    timers.push(setInterval(() => app?.redraw(), 50));
-  }
+  let stamp = statSync(path).mtimeMs;
+  const reload = setInterval(async () => {
+    const now = (() => {
+      try {
+        return statSync(path).mtimeMs;
+      } catch {
+        return stamp;
+      }
+    })();
+    if (now === stamp) {
+      return;
+    }
+    stamp = now;
+    // A spec with problems leaves the TUI as it is.
+    const spec = await load(path).catch(() => null);
+    if (spec && problems(spec).length === 0) {
+      start(spec);
+    }
+  }, 700);
+  reload.unref();
   const exitCode = await app.done();
-  unsubscribe();
+  stop();
   unwatch();
-  for (const t of timers) {
-    clearInterval(t);
-  }
+  clearInterval(reload);
   const outcome = session.outcome ?? { exitCode, result: undefined, state: session.state };
   writeFileSync(out, JSON.stringify(outcome));
   process.exit(outcome.exitCode);

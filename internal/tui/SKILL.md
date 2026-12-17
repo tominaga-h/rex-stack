@@ -57,4 +57,4 @@ Write the diagram in Mermaid, in a `.mmd` file. The pane draws it in the person'
 
 ### Changes
 
-While the TUI is open, edit a picture's file, and the pane draws it again within a second or two. So when the person asks in your pane for a change to a picture, edit its file. Do not open a new TUI.
+While the TUI is open, edit its files, and the pane draws them again within a second or two: the spec, a picture's file, and the data its sources print. So when the person asks in your pane for a change, edit the files. Do not open a new TUI.
