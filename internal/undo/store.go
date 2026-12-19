@@ -241,12 +241,29 @@ func Restore(e *Entry, progress func(files int)) (Result, error) {
 				return res, err
 			}
 		}
+		unstage(t.Path)
 		if progress != nil {
 			progress(res.Restored)
 		}
 	}
 	e.Restored = time.Now()
 	return res, Save(*e)
+}
+
+// unstage takes back a deletion that git rm staged for path, so Git sees the
+// files as they were.
+func unstage(path string) {
+	root := gitRoot(filepath.Dir(path))
+	if root == "" {
+		return
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return
+	}
+	if len(git(root, "diff", "--cached", "--name-only", "--diff-filter=D", "--", rel)) > 0 {
+		git(root, "reset", "-q", "--", rel)
+	}
 }
 
 func countFiles(dir string) int {

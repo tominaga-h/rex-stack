@@ -54,6 +54,26 @@ func TestKeepAndRestore(t *testing.T) {
 	}
 }
 
+func TestRestoreAfterGitRm(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	dir := repo(t)
+	before := string(git(dir, "status", "--porcelain"))
+	r := Measure("git rm -rf docs", dir, Analyze("git rm -rf docs", dir, os.Environ()))
+	if err := Keep(r, nil); err != nil {
+		t.Fatal(err)
+	}
+	e := Entry{Report: r, Decision: "copy", Decided: time.Now(), Kept: true}
+	Save(e)
+	git(dir, "rm", "-rfq", "docs")
+	os.RemoveAll(filepath.Join(dir, "docs"))
+	if _, err := Restore(&e, nil); err != nil {
+		t.Fatal(err)
+	}
+	if after := string(git(dir, "status", "--porcelain")); after != before {
+		t.Errorf("git status after the restore:\n%s\nbefore:\n%s", after, before)
+	}
+}
+
 func TestRestoreAfterGitReset(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	dir := repo(t)
