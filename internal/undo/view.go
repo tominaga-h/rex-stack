@@ -30,11 +30,14 @@ type history struct {
 	confirm   string // the entry whose copy d asks to delete
 	toast     string
 	toastAt   time.Time
+	// shown are the large numbers as drawn, which glide to their values.
+	shown map[string]float64
+	last  time.Time
 }
 
 // Show runs the history pane until the person closes it.
 func Show() error {
-	h := &history{p: screen.LoadPalette(), born: time.Now(), seen: map[string]time.Time{}}
+	h := &history{p: screen.LoadPalette(), born: time.Now(), seen: map[string]time.Time{}, shown: map[string]float64{}}
 	h.reload()
 	return screen.Run(30, h.p.Bg, h.draw, h.handle)
 }
@@ -252,31 +255,58 @@ func (h *history) drawEntry(c *screen.Canvas, e Entry, selected bool, x, y, w in
 	c.Fade(screen.Rect{X: 0, Y: y, W: c.W, H: 3}, 1-appear)
 }
 
-// drawHero draws the totals in large digits.
+// drawHero draws the totals in large digits. Each glides to its new value, so a
+// restore moves files from one number to the other before your eyes.
 func (h *history) drawHero(c *screen.Canvas, x, y int, now time.Time) {
 	p := h.p
-	files, refused := 0, 0
-	var bytes int64
+	var files, back, refused float64
+	var bytes float64
 	for _, e := range h.entries {
-		if e.Kept && e.Restored.IsZero() {
-			files += e.Files
-			bytes += e.Bytes
+		switch {
+		case e.Kept && e.Restored.IsZero():
+			files += float64(e.Files)
+			bytes += float64(e.Bytes)
+		case !e.Restored.IsZero():
+			back += float64(e.Files)
 		}
 		if e.Decision == "deny" {
 			refused++
 		}
 	}
-	grow := screen.Since(h.born, now, 900*time.Millisecond)
-	sz, unit := sizeParts(float64(bytes) * grow)
+	if h.restoring != "" {
+		// The files come back one by one while the restore runs.
+		files -= float64(h.restored)
+		back += float64(h.restored)
+	}
+	dt := now.Sub(h.last).Seconds()
+	if h.last.IsZero() {
+		dt = 0
+	}
+	h.last = now
+	glide := func(key string, to float64) float64 {
+		v := h.shown[key]
+		v += (to - v) * min(1, dt*6)
+		if math.Abs(to-v) < 0.01 {
+			v = to
+		}
+		h.shown[key] = v
+		return v
+	}
+	sz, unit := sizeParts(glide("bytes", bytes))
 	stats := []stat{
-		{value: comma(int(float64(files) * grow)), label: "FILES TO BRING BACK", ramp: []screen.RGB{p.Green, p.Cyan}},
+		{value: comma(int(math.Round(glide("files", files)))), label: "TO BRING BACK", ramp: []screen.RGB{p.Green, p.Cyan}},
 		{value: sz, label: unit, ramp: []screen.RGB{p.Cyan, p.Blue}},
-		{value: comma(int(math.Round(float64(refused) * grow))), label: "REFUSED", ramp: []screen.RGB{p.Red, p.Orange}},
+		{value: comma(int(math.Round(glide("back", back)))), label: "BROUGHT BACK", ramp: []screen.RGB{p.Blue, p.Violet}},
+		{value: comma(int(math.Round(glide("refused", refused)))), label: "REFUSED", ramp: []screen.RGB{p.Red, p.Orange}},
 	}
 	for _, s := range stats {
+		w := max(screen.BigWidth(s.value), runewidth.StringWidth(s.label))
+		if x+w > c.W-2 {
+			break
+		}
 		c.Big(x, y, s.value, s.ramp)
 		c.Text(x, y+3, s.label, screen.Fg(p.Dim))
-		x += max(screen.BigWidth(s.value), runewidth.StringWidth(s.label)) + 5
+		x += w + 4
 	}
 }
 
