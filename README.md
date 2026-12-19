@@ -19,6 +19,7 @@ I came to Rex from herdr, so `ctrl+p` is my prefix for everything: I press `ctrl
 | [GitHub](#github-pull-requests-and-issues) | Pull requests and issues, with the agent that works on each | `ctrl+p o` | `ctrl+alt+shift+o` |
 | [Monitor](#agent-monitor) | What each agent uses of the machine | `ctrl+p m` | `ctrl+alt+shift+m` |
 | [Agent Undo](#agent-undo) | What a command would destroy, and the files back with one key | `ctrl+p u` | `ctrl+alt+shift+u` |
+| [Skills](#skills) | Search an agent's skills, and put the ones you pick in its prompt | `ctrl+p /` | `ctrl+alt+shift+k` |
 | [Review](#review-claude-codes-edits) | Accept or reject each edit of Claude Code | `ctrl+p a` | `ctrl+alt+shift+i` |
 | [Checkpoints](#checkpoints) | A checkpoint after every agent turn | `ctrl+p c` | `ctrl+alt+shift+z` |
 | [Files](#browse-files) | A file tree that opens files in nvim | `ctrl+p e` | `ctrl+alt+shift+e` |
@@ -151,6 +152,22 @@ Agent Undo reads the command as a shell does: `cd` before `rm`, globs, `~`, vari
 The copy is an APFS clone: it takes no space until the files change, and a folder of any size clones in one step. Copies stay for 7 days. `ctrl+p u` lists every command Agent Undo stopped, with the copies you can bring back. A restore puts back what is missing and leaves newer files as they are. After `git reset --hard`, it brings back the uncommitted work.
 
 Turn it on once with "Agent Undo: Watch Claude Code" in the command palette, or `rexstack undo setup`. It adds a `PreToolUse` hook to `~/.claude/settings.json` and saves the old file beside it. Outside Rex, the hook keeps a copy and lets Claude Code ask in its own prompt. `rexstack undo try 'rm -rf build'` shows the pane for a command without running it.
+
+## Skills
+
+`ctrl+p /` opens, beside the agent you pressed it in, every skill that agent can load: Claude Code's, Codex's or pi's, with your own, the project's, and the plugins'. Type to search names and descriptions. Each skill shows how often you used it, when last, and how many tokens it adds to the context. The large numbers at the top add up the skills you picked.
+
+| | Keys |
+| --- | --- |
+| Pick a skill, or take it back | `tab` |
+| Read its SKILL.md | `→` |
+| Put the picked skills in the agent's prompt | `enter` |
+| Sort by most used, recent, name or size | `ctrl+s` |
+| Clear the search, then close | `esc` |
+
+`enter` puts the skills in the prompt and gives the agent the focus. Claude Code and pi load a skill only when it starts the prompt, so the skills go in front of what you typed, as `/name` or `/skill:name`. Codex takes `$name` anywhere, so they go where your cursor is.
+
+Claude Code counts how often you use each skill, and the pane reads its counts. For Codex and pi, it reads their sessions and counts the ones that loaded each skill. The first time takes a few seconds, and after that it reads only the sessions that changed.
 
 ## Review Claude Code's edits
 
