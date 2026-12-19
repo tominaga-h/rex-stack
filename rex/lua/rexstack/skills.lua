@@ -15,5 +15,5 @@ return function(plugin)
       return util.side_pane(BIN, ctx, "skills", "after", 84, { BIN, "skills", ctx.block_id })
     end,
   }
-  util.binder(opts)("/", "ctrl+alt+shift+s", "rexstack_skills")
+  util.binder(opts)("/", "ctrl+alt+shift+k", "rexstack_skills")
 end
