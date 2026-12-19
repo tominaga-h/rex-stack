@@ -366,41 +366,14 @@ func seed(srv string) (int, error) {
 // Setup adds the hooks to Claude Code's user settings, after saving a copy of
 // the file, and records the sessions that run now.
 func Setup(bin string) ([]string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	path := filepath.Join(home, ".claude", "settings.json")
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		raw, err = []byte("{}"), nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var out []string
-	next, added, err := addHooks(raw, quote(bin)+" sessions hook")
+	line, err := EditSettings(func(raw []byte) ([]byte, bool, error) {
+		return addHooks(raw, quote(bin)+" sessions hook")
+	})
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, err
 	}
-	if added {
-		mode := os.FileMode(0o600)
-		if info, err := os.Stat(path); err == nil {
-			mode = info.Mode().Perm()
-		}
-		if err := os.WriteFile(path+".rex-stack.bak", raw, mode); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(path+".tmp", next, mode); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(path+".tmp", path); err != nil {
-			return nil, err
-		}
-		out = append(out, "added the hooks to "+path+" (the old file is "+path+".rex-stack.bak)")
-	} else {
-		out = append(out, "the hooks are in "+path+" already")
-	}
+	out = append(out, line)
 	srv, err := server()
 	if err != nil {
 		return out, err
@@ -408,6 +381,44 @@ func Setup(bin string) ([]string, error) {
 	n, err := seed(srv)
 	out = append(out, fmt.Sprintf("recorded %d running %s", n, map[bool]string{true: "session", false: "sessions"}[n == 1]))
 	return out, err
+}
+
+// EditSettings changes Claude Code's user settings with edit, after saving a
+// copy of the file, and says what it did.
+func EditSettings(edit func(raw []byte) (next []byte, changed bool, err error)) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(home, ".claude", "settings.json")
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		raw, err = []byte("{}"), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	next, changed, err := edit(raw)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	if !changed {
+		return "the hooks are in " + path + " already", nil
+	}
+	mode := os.FileMode(0o600)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	if err := os.WriteFile(path+".rex-stack.bak", raw, mode); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path+".tmp", next, mode); err != nil {
+		return "", err
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		return "", err
+	}
+	return "added the hooks to " + path + " (the old file is " + path + ".rex-stack.bak)", nil
 }
 
 // field is a key of a JSON object and its value, as written.
@@ -475,6 +486,13 @@ func encode(fs []field) json.RawMessage {
 // addHooks adds the command as a SessionStart and a SessionEnd hook, after the
 // hooks there are. It keeps the rest of the settings as they are.
 func addHooks(raw []byte, command string) ([]byte, bool, error) {
+	return AddHook(raw, []string{"SessionStart", "SessionEnd"}, "", command, 10)
+}
+
+// AddHook adds a command hook to Claude Code's settings for each event, for the
+// tools matcher names if it is not empty, unless the command is there already.
+// It keeps the order of the keys, and returns whether it added anything.
+func AddHook(raw []byte, events []string, matcher, command string, timeout int) ([]byte, bool, error) {
 	top, err := fields(raw)
 	if err != nil {
 		return nil, false, err
@@ -488,9 +506,14 @@ func addHooks(raw []byte, command string) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("hooks: %w", err)
 	}
 	cmd, _ := json.Marshal(command)
-	entry := json.RawMessage(`{"hooks":[{"type":"command","command":` + string(cmd) + `,"timeout":10}]}`)
+	hook := fmt.Sprintf(`{"type":"command","command":%s,"timeout":%d}`, cmd, timeout)
+	entry := json.RawMessage(`{"hooks":[` + hook + `]}`)
+	if matcher != "" {
+		m, _ := json.Marshal(matcher)
+		entry = json.RawMessage(`{"matcher":` + string(m) + `,"hooks":[` + hook + `]}`)
+	}
 	added := false
-	for _, ev := range []string{"SessionStart", "SessionEnd"} {
+	for _, ev := range events {
 		var list []json.RawMessage
 		if v := get(hooks, ev); v != nil {
 			if err := json.Unmarshal(v, &list); err != nil {
