@@ -362,6 +362,19 @@ func (a *analysis) git(args []string) (Finding, bool) {
 		return Finding{Verb: verb, Paths: []string{dir}, Undoable: true, Git: args}, true
 	}
 	switch sub {
+	case "rm":
+		// git rm deletes the files too, unless --cached keeps them.
+		if has("--cached", 0) {
+			return Finding{}, false
+		}
+		var paths []string
+		for _, p := range operands(rest) {
+			paths = append(paths, filepath.Join(dir, p))
+		}
+		if len(paths) == 0 {
+			return Finding{}, false
+		}
+		return Finding{Verb: "deletes", Paths: paths, Undoable: true}, true
 	case "clean":
 		if has("--force", 'f') && !has("--dry-run", 'n') {
 			return gitFinding("deletes the files Git does not track in")

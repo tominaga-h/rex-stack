@@ -43,6 +43,8 @@ func TestAnalyze(t *testing.T) {
 		{"mv a.txt new.txt", nil},
 		{"git clean -fdx", []want{{"deletes the files Git does not track in", []string{dir}, true, ""}}},
 		{"git clean -n", nil},
+		{"git rm -rf docs", []want{{"deletes", []string{dir + "/docs"}, true, ""}}},
+		{"git rm -r --cached docs", nil},
 		{"git reset --hard HEAD~1", []want{{"throws away the uncommitted changes in", []string{dir}, true, ""}}},
 		{"git reset --soft HEAD~1", nil},
 		{"git checkout -- .", []want{{"throws away the uncommitted changes in", []string{dir}, true, ""}}},
