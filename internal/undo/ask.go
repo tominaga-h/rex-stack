@@ -337,7 +337,11 @@ func (a *asker) drawTargets(c *screen.Canvas, x, y, w, end int, now time.Time) i
 			if part.IsDir {
 				name += "/"
 			}
-			rows = append(rows, row{name: name, bytes: part.Bytes, files: part.Files})
+			r := row{name: name, bytes: part.Bytes, files: part.Files}
+			if part.Uncommitted > 0 {
+				r.badge, r.badgeC = fmt.Sprintf("%d uncommitted", part.Uncommitted), p.Yellow
+			}
+			rows = append(rows, r)
 		}
 	} else {
 		for _, t := range a.r.Targets {
@@ -420,14 +424,15 @@ func (a *asker) drawTargets(c *screen.Canvas, x, y, w, end int, now time.Time) i
 func (a *asker) drawMap(c *screen.Canvas, r screen.Rect, now time.Time) {
 	p := a.p
 	type piece struct {
-		name  string
-		bytes int64
-		group int
+		name        string
+		bytes       int64
+		group       int
+		uncommitted int
 	}
 	var pieces []piece
 	for gi, t := range a.r.Targets {
 		if !t.IsDir || len(t.Largest) == 0 {
-			pieces = append(pieces, piece{filepath.Base(t.Path), t.Bytes, gi})
+			pieces = append(pieces, piece{filepath.Base(t.Path), t.Bytes, gi, t.Uncommitted})
 			continue
 		}
 		var shown int64
@@ -436,11 +441,11 @@ func (a *asker) drawMap(c *screen.Canvas, r screen.Rect, now time.Time) {
 			if part.IsDir {
 				name += "/"
 			}
-			pieces = append(pieces, piece{name, part.Bytes, gi})
+			pieces = append(pieces, piece{name, part.Bytes, gi, part.Uncommitted})
 			shown += part.Bytes
 		}
 		if rest := t.Bytes - shown; rest > 0 {
-			pieces = append(pieces, piece{"more in " + filepath.Base(t.Path) + "/", rest, gi})
+			pieces = append(pieces, piece{"more in " + filepath.Base(t.Path) + "/", rest, gi, 0})
 		}
 	}
 	if len(pieces) == 0 {
@@ -456,16 +461,20 @@ func (a *asker) drawMap(c *screen.Canvas, r screen.Rect, now time.Time) {
 		weights[i] = max(float64(pc.bytes), float64(total)*0.035, 1)
 	}
 	hues := []screen.RGB{p.Cyan, p.Violet, p.Blue, p.Green, p.Pink}
-	colorOf := func(t Target, gi int) screen.RGB {
+	// One target's parts each get a hue; several targets get one hue each.
+	colorOf := func(pc piece, k int) screen.RGB {
+		t := a.r.Targets[pc.group]
 		switch {
 		case t.Danger != "" || t.Outside:
 			return p.Red
-		case t.Uncommitted > 0:
+		case pc.uncommitted > 0:
 			return p.Yellow
 		case t.Ignored:
 			return p.Blue.Mix(p.Dim, 0.65)
+		case len(a.r.Targets) == 1:
+			return hues[k%len(hues)]
 		}
-		return hues[gi%len(hues)]
+		return hues[pc.group%len(hues)]
 	}
 	c.Text(r.X, r.Y, "MAP", screen.Fg(p.Faint).Strong())
 	c.Right(r.X+r.W, r.Y, "area shows size", screen.Fg(p.Faint))
@@ -475,7 +484,7 @@ func (a *asker) drawMap(c *screen.Canvas, r screen.Rect, now time.Time) {
 			continue
 		}
 		pc := pieces[tile.Index]
-		base := colorOf(a.r.Targets[pc.group], pc.group)
+		base := colorOf(pc, tile.Index)
 		appear := screen.Since(a.born.Add(time.Duration(250+45*k)*time.Millisecond), now, 550*time.Millisecond)
 		fill := base.Mix(c.Bg, 0.5+0.08*float64(k%3)).Mix(c.Bg, 1-appear)
 		// A one-cell gap at the right and the bottom keeps tiles apart.

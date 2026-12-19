@@ -53,6 +53,11 @@ func TestMeasure(t *testing.T) {
 	if r.Level != "ask" || r.Files != 3 || r.Uncommitted != 2 || len(r.Targets) != 1 || r.Targets[0].Tracked != 2 || !r.Undoable {
 		t.Errorf("rm -rf docs: %+v", r)
 	}
+	for _, part := range r.Targets[0].Largest {
+		if want := map[string]int{"guide.md": 1, "draft.md": 1, "api.md": 0}[part.Name]; part.Uncommitted != want {
+			t.Errorf("%s: %d uncommitted, want %d", part.Name, part.Uncommitted, want)
+		}
+	}
 	if r := measureOf("rm -rf build"); r.Level != "safe" {
 		t.Errorf("rm -rf build: %s %v", r.Level, r.Reasons)
 	}

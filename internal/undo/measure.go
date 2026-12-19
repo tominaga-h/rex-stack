@@ -44,6 +44,8 @@ type Part struct {
 	Bytes int64  `json:"bytes"`
 	Files int    `json:"files"`
 	IsDir bool   `json:"dir,omitempty"`
+	// Uncommitted is how many files in it have changes Git does not have.
+	Uncommitted int `json:"uncommitted,omitempty"`
 }
 
 // Report is a command and everything it would destroy.
@@ -200,7 +202,24 @@ func measure(path, project string, deadline time.Time, entries *int) (Target, bo
 		if exec.Command("git", "-C", root, "check-ignore", "-q", "--", rel).Run() == nil {
 			t.Ignored = true
 		} else {
-			t.Uncommitted = count(git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--", rel))
+			status := git(root, "status", "--porcelain", "-z", "--untracked-files=all", "--", rel)
+			t.Uncommitted = count(status)
+			// Which part of the folder each change is in.
+			for _, entry := range strings.Split(string(status), "\x00") {
+				if len(entry) < 4 {
+					continue
+				}
+				inside, err := filepath.Rel(path, filepath.Join(root, entry[3:]))
+				if err != nil || strings.HasPrefix(inside, "..") {
+					continue
+				}
+				top, _, _ := strings.Cut(inside, string(filepath.Separator))
+				for i := range t.Largest {
+					if t.Largest[i].Name == top {
+						t.Largest[i].Uncommitted++
+					}
+				}
+			}
 			if !t.More {
 				t.Tracked = count(git(root, "ls-files", "-z", "--", rel))
 			}
