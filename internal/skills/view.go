@@ -30,19 +30,22 @@ type picker struct {
 	most   int // the most uses of one skill
 	counts chan map[string]Use
 
-	query   string
-	list    []match
-	sel     int
-	top     int
-	picked  []string
-	preview bool
-	scroll  int
-	bodies  map[string]string
-	order   int
-	changed time.Time // when the list last changed, for its entrance
+	query    string
+	list     []match
+	sel      int
+	top      int
+	picked   []string
+	preview  bool
+	scroll   int
+	bodies   map[string]string
+	order    int
+	sortedAt time.Time // when ctrl+s last changed the order, which shows it a moment
+	changed  time.Time // when the list last changed, for its entrance
+	pickedAt map[string]time.Time
 
-	shown map[string]float64 // the large numbers as drawn, which glide
+	shown map[string]float64 // the large numbers as drawn, which count up at the start
 	last  time.Time
+	stats bool // the large numbers are on screen
 
 	// Where draw last put the list and the preview, so a click can find what
 	// it hit.
@@ -74,6 +77,7 @@ func Show(block string) error {
 	v := &picker{
 		p: screen.LoadPalette(), born: time.Now(), target: t, agent: agent,
 		all: Find(agent, t.Cwd, home), bodies: map[string]string{}, shown: map[string]float64{},
+		pickedAt: map[string]time.Time{},
 	}
 	if agent == Claude {
 		v.setUsage(Usage(agent, home, stateDir()))
@@ -267,6 +271,7 @@ func (v *picker) toggle() {
 		v.picked = slices.Delete(v.picked, k, k+1)
 	} else {
 		v.picked = append(v.picked, s.Name)
+		v.pickedAt[s.Name] = time.Now()
 	}
 }
 
@@ -364,6 +369,7 @@ func (v *picker) key(k screen.Key) bool {
 		v.preview = false
 	case "ctrl+s":
 		v.order = (v.order + 1) % len(orders)
+		v.sortedAt = time.Now()
 		v.refilter()
 	case "ctrl+u":
 		v.query = ""
@@ -446,7 +452,8 @@ func (v *picker) draw(c *screen.Canvas, now time.Time) {
 
 	v.drawHeader(c, now)
 	y := 4
-	if c.H >= 34 && c.W >= 50 {
+	v.stats = c.H >= 34 && c.W >= 50
+	if v.stats {
 		v.drawStats(c, y, dt)
 		y += 5
 	}
@@ -512,13 +519,14 @@ func (v *picker) drawHeader(c *screen.Canvas, now time.Time) {
 	}
 }
 
-// glide moves a large number toward its value, so a change rolls into place.
+// glide counts a large number up from zero when the pane opens. After that it
+// shows the value as it is, because a search changes it with every key.
 func (v *picker) glide(key string, to, dt float64) float64 {
-	n, ok := v.shown[key]
-	if !ok {
-		// The first frame counts up from zero.
-		n = 0
+	if v.last.Sub(v.born) > 1200*time.Millisecond {
+		v.shown[key] = to
+		return to
 	}
+	n := v.shown[key]
 	n += (to - n) * min(1, dt*7)
 	if math.Abs(to-n) < 0.5 {
 		n = to
@@ -580,8 +588,17 @@ func (v *picker) drawSearch(c *screen.Canvas, y int, now time.Time) {
 	c.Box(r, screen.Fg(border), "", screen.Style{}, "", screen.Style{})
 	x := r.X + 2
 	x += c.Text(x, y+1, "⌕ ", screen.Fg(v.agentColor()))
-	sortLabel := "↕ " + orders[v.order]
-	room := r.W - 6 - runewidth.StringWidth(sortLabel) - 2
+	// On the right: the order for a moment after ctrl+s changes it, and the
+	// count of matches when the large numbers do not show it.
+	note, st := "", screen.Fg(p.Faint)
+	if v.query != "" && !v.stats {
+		note = fmt.Sprintf("%d found", len(v.list))
+	}
+	if d := now.Sub(v.sortedAt); d < 1600*time.Millisecond {
+		note = "↕ " + orders[v.order]
+		st = screen.Fg(v.agentColor().Mix(c.Bg, max(0, float64(d-time.Second)/float64(600*time.Millisecond))))
+	}
+	room := r.W - 6 - runewidth.StringWidth(note) - 2
 	if v.query == "" {
 		c.Text(x+1, y+1, "Search skills by name or what they do", screen.Fg(p.Faint), room)
 	} else {
@@ -591,12 +608,7 @@ func (v *picker) drawSearch(c *screen.Canvas, y int, now time.Time) {
 	if (now.Sub(v.born).Milliseconds()/530)%2 == 0 {
 		c.Set(x, y+1, '▏', screen.Fg(v.agentColor()))
 	}
-	st := screen.Fg(p.Dim)
-	if v.query != "" {
-		st = screen.Fg(p.Faint)
-		sortLabel = fmt.Sprintf("%d found", len(v.list))
-	}
-	c.Right(r.X+r.W-2, y+1, sortLabel, st)
+	c.Right(r.X+r.W-2, y+1, note, st)
 }
 
 // tail is the end of s that fits in w columns.
@@ -630,7 +642,7 @@ func (v *picker) drawList(c *screen.Canvas, y0, y1 int, now time.Time) {
 	for k := v.top; k < min(len(v.list), v.top+visible); k++ {
 		row := k - v.top
 		y := y0 + row*rowH
-		v.drawRow(c, v.list[k], k == v.sel, pad, y, w)
+		v.drawRow(c, v.list[k], k == v.sel, pad, y, w, now)
 		// Rows come in one after another when the list changes.
 		appear := screen.Since(v.changed.Add(time.Duration(min(row, 12))*22*time.Millisecond), now, 260*time.Millisecond)
 		if now.Sub(v.born) < time.Second {
@@ -653,27 +665,37 @@ func (v *picker) drawList(c *screen.Canvas, y0, y1 int, now time.Time) {
 	}
 }
 
-func (v *picker) drawRow(c *screen.Canvas, m match, here bool, x, y, w int) {
+func (v *picker) drawRow(c *screen.Canvas, m match, here bool, x, y, w int, now time.Time) {
 	p := v.p
 	s := v.all[m.i]
 	u := v.usage[s.Name]
 	order := v.isPicked(s.Name)
+	// A picked row lies on green, which flares a moment when it is picked.
+	// The cursor's row is raised, and has a bar in the agent's color.
+	switch {
+	case order >= 0:
+		t := 0.8
+		if here {
+			t = 0.72
+		}
+		t -= 0.14 * (1 - screen.Since(v.pickedAt[s.Name], now, 400*time.Millisecond))
+		c.Fill(x-2, y, w+2, 2, p.Green.Mix(c.Bg, t))
+	case here:
+		c.Fill(x-2, y, w+2, 2, p.Panel)
+	}
 	if here {
-		c.Fill(x-1, y, w+1, 2, p.Panel)
 		c.Set(x-2, y, '▌', screen.Fg(v.agentColor()))
 		c.Set(x-2, y+1, '▌', screen.Fg(v.agentColor()))
 	}
-	// The mark: a number in the order the skills were picked.
+	// The mark: a green pill with the number of the pick, as the skills go
+	// into the prompt in that order.
 	if order >= 0 {
-		c.Text(x, y, fmt.Sprintf("%d", order+1), screen.Fg(c.Bg).On(p.Green).Strong())
+		v.pill(c, x-1, y, fmt.Sprint(order+1), screen.Fg(c.Bg).On(p.Green).Strong(), p.Green)
 	} else {
 		c.Set(x, y, '○', screen.Fg(p.Faint))
 	}
-	nx := x + 2
+	nx := x + 3
 	nameSt := screen.Fg(p.Fg).Strong()
-	if order >= 0 {
-		nameSt = screen.Fg(p.Green).Strong()
-	}
 	// The stats at the right, each in its column so they line up: how much it
 	// was used, when last, and what it costs.
 	right := x + w
@@ -682,7 +704,11 @@ func (v *picker) drawRow(c *screen.Canvas, m match, here bool, x, y, w int) {
 	right -= 6
 	switch {
 	case u.Count > 0:
-		c.Right(right, y, short(u.Last), screen.Fg(p.Faint))
+		lastSt := screen.Fg(p.Faint)
+		if here || order >= 0 {
+			lastSt = screen.Fg(p.Dim) // faint is lost on the row's fill
+		}
+		c.Right(right, y, short(u.Last), lastSt)
 		c.Right(right-4, y, fmt.Sprintf("%d×", u.Count), screen.Fg(p.Dim))
 		v.usageLine(c, right-18, y, 8, float64(u.Count)/float64(max(1, v.most)), here)
 	case v.counts == nil && v.usage != nil:
@@ -726,7 +752,16 @@ func (v *picker) drawRow(c *screen.Canvas, m match, here bool, x, y, w int) {
 	if here {
 		descSt = screen.Fg(p.Fg.Mix(p.Bg, 0.3))
 	}
-	c.Text(nx, y+1, s.Description, descSt, w-2)
+	c.Text(nx, y+1, s.Description, descSt, w-3)
+}
+
+// pill draws text on a color with round ends, made of half blocks, from x.
+// It returns its width.
+func (v *picker) pill(c *screen.Canvas, x, y int, text string, st screen.Style, col screen.RGB) int {
+	c.Set(x, y, '▐', screen.Fg(col))
+	n := c.Text(x+1, y, text, st)
+	c.Set(x+1+n, y, '▌', screen.Fg(col))
+	return n + 2
 }
 
 // usageLine draws a share of the most uses as a thin line in the header's
@@ -936,21 +971,15 @@ func plural(n int, word string) string {
 // drawTray shows the picked skills as they will go into the prompt.
 func (v *picker) drawTray(c *screen.Canvas, y int) {
 	p := v.p
-	x := pad
-	if len(v.picked) == 0 {
-		c.Text(x, y, "tab picks skills · ⏎ sends the one under the cursor", screen.Fg(p.Faint))
-		return
-	}
-	x += c.Text(x, y, "→ ", screen.Fg(p.Green))
+	x := pad - 1
+	chip := p.Green.Mix(c.Bg, 0.8)
 	for i, name := range v.picked {
-		chip := " " + v.agent.Mention(name) + " "
-		cw := runewidth.StringWidth(chip)
-		if x+cw > c.W-pad-6 {
-			c.Text(x, y, fmt.Sprintf("+%d", len(v.picked)-i), screen.Fg(p.Dim))
+		mention := v.agent.Mention(name)
+		if x+runewidth.StringWidth(mention)+2 > c.W-pad-4 {
+			c.Text(x+1, y, fmt.Sprintf("+%d", len(v.picked)-i), screen.Fg(p.Dim))
 			break
 		}
-		c.Text(x, y, chip, screen.Fg(p.Green).On(p.Green.Mix(c.Bg, 0.82)))
-		x += cw + 1
+		x += v.pill(c, x, y, mention, screen.Fg(p.Green).On(chip), chip) + 1
 	}
 }
 
@@ -968,8 +997,12 @@ func (v *picker) drawKeys(c *screen.Canvas, now time.Time) {
 	if v.preview {
 		preview = [2]string{"←", "hide"}
 	}
+	send := [2]string{"⏎", "send"}
+	if len(v.picked) > 0 {
+		send[1] = fmt.Sprintf("send %d", len(v.picked))
+	}
 	x := pad
-	for _, k := range [][2]string{{"⏎", "send"}, {"tab", "pick"}, preview, {"^s", "sort"}, {"esc", "close"}} {
+	for _, k := range [][2]string{send, {"tab", "pick"}, preview, {"esc", "close"}} {
 		if x+12 > c.W {
 			break
 		}
