@@ -19,6 +19,7 @@ import (
 	"github.com/tornikegomareli/rex-stack/internal/snapshot"
 	"github.com/tornikegomareli/rex-stack/internal/tree"
 	"github.com/tornikegomareli/rex-stack/internal/tui"
+	"github.com/tornikegomareli/rex-stack/internal/undo"
 )
 
 const usage = `usage:
@@ -38,6 +39,11 @@ const usage = `usage:
   rexstack sessions setup                    add the hooks that let Claude Code sessions resume after Rex restarts
   rexstack sessions hook                     record a pane's session (Claude Code runs this)
   rexstack sessions restore                  resume the sessions that ran when Rex stopped
+  rexstack undo                              show the commands Agent Undo stopped, and bring files back
+  rexstack undo setup                        add the hook that lets Agent Undo see Claude Code's commands
+  rexstack undo try COMMAND                  show what a command would destroy here, without running it
+  rexstack undo hook                         the PreToolUse hook (Claude Code runs this)
+  rexstack undo ask ID                       the pane that asks about a command (the hook opens it)
   rexstack tui setup                         add the MCP server and skill that let Claude Code open TUIs
   rexstack tui open SPEC                     open a json-render spec beside this pane, and print the outcome
   rexstack tui prompt                        print how to write a spec
@@ -90,6 +96,10 @@ func main() {
 		rex.PauseMotion()()
 	case "sessions":
 		if err := sessionsCmd(os.Args[2:]); err != nil {
+			exit(1, "rexstack: "+err.Error())
+		}
+	case "undo":
+		if err := undoCmd(os.Args[2:]); err != nil {
 			exit(1, "rexstack: "+err.Error())
 		}
 	case "tui":
@@ -152,6 +162,35 @@ func sessionsCmd(args []string) error {
 		fmt.Println(l)
 	}
 	return err
+}
+
+func undoCmd(args []string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 0:
+		return undo.Show()
+	case args[0] == "hook" && len(args) == 1:
+		// A failed hook must not stop Claude Code, so it only reports.
+		if err := undo.Hook(os.Stdin, os.Stdout, self); err != nil {
+			fmt.Fprintln(os.Stderr, "rexstack undo hook:", err)
+		}
+		return nil
+	case args[0] == "ask" && len(args) == 2:
+		return undo.Ask(args[1])
+	case args[0] == "try" && len(args) == 2:
+		return undo.Try(args[1])
+	case args[0] == "setup" && len(args) == 1:
+		lines, err := undo.Setup(self)
+		for _, l := range lines {
+			fmt.Println(l)
+		}
+		return err
+	}
+	exit(2, usage)
+	return nil
 }
 
 func tuiCmd(args []string) error {

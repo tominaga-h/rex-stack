@@ -18,6 +18,7 @@ I came to Rex from herdr, so `ctrl+p` is my prefix for everything: I press `ctrl
 | --- | --- | --- | --- |
 | [GitHub](#github-pull-requests-and-issues) | Pull requests and issues, with the agent that works on each | `ctrl+p o` | `ctrl+alt+shift+o` |
 | [Monitor](#agent-monitor) | What each agent uses of the machine | `ctrl+p m` | `ctrl+alt+shift+m` |
+| [Agent Undo](#agent-undo) | What a command would destroy, and the files back with one key | `ctrl+p u` | `ctrl+alt+shift+u` |
 | [Review](#review-claude-codes-edits) | Accept or reject each edit of Claude Code | `ctrl+p a` | `ctrl+alt+shift+i` |
 | [Checkpoints](#checkpoints) | A checkpoint after every agent turn | `ctrl+p c` | `ctrl+alt+shift+z` |
 | [Files](#browse-files) | A file tree that opens files in nvim | `ctrl+p e` | `ctrl+alt+shift+e` |
@@ -126,6 +127,30 @@ The title shows the most urgent state at the right: memory pressure, agents that
 `x` asks first and sends SIGTERM, so the process can clean up. If it still runs after 3 seconds, the monitor says so, and `X` forces it. Before each signal, the monitor checks that the pid still names the same process, so a pid that a new process took is never ended.
 
 The monitor reads the agents' processes 10 times a second and shows each rate as an average over the last second, so the numbers flow instead of jumping. It takes the background and text color from your Rex theme, and its own hues for the rest, so a theme in one hue still shows the agents apart. It writes only the cells that change, in one synchronized update a frame.
+
+## Agent Undo
+
+Before Claude Code runs a command that destroys files or work, a pane over the agent shows what the command would destroy, and you decide. With your yes, a copy is kept first, and `ctrl+p u` brings the files back.
+
+The pane shows:
+
+- **The command**, and what it does in words, such as "Claude wants to delete docs/ and prototype/".
+- **Large numbers** for the files, their size, and the files with changes Git does not have.
+- **Each target**, with a bar of its size and its state: uncommitted, saved in Git, ignored by Git, or outside the project.
+- **A map** of everything inside, each area as large as its share of the bytes, in the color of its state.
+- **Why it is dangerous**, when it is: a variable that is not set, so `rm -rf $BUILD_DIR/` deletes `/`; a path outside the project; your home folder; or a command that no copy brings back.
+
+| | Keys |
+| --- | --- |
+| Keep a copy, then let the command run | `enter` |
+| Let it run with no copy | `a` |
+| Refuse: Claude is told not to run it, and to ask you | `esc` |
+
+Agent Undo reads the command as a shell does: `cd` before `rm`, globs, `~`, variables, `$(pwd)`, `sudo`, `xargs`, and scripts given to `bash -c`. It stops for `rm`, `find -delete`, `git clean -f`, `git reset --hard`, `git checkout -- .`, `git restore`, and `mv` over a file. It also stops for commands that no copy brings back, such as `git push --force`, `terraform destroy`, `kubectl delete`, and `DROP TABLE` in `psql`. A command that deletes only files Git ignores, or temporary files, runs without a pane.
+
+The copy is an APFS clone: it takes no space until the files change, and a folder of any size clones in one step. Copies stay for 7 days. `ctrl+p u` lists every command Agent Undo stopped, with the copies you can bring back. A restore puts back what is missing and leaves newer files as they are. After `git reset --hard`, it brings back the uncommitted work.
+
+Turn it on once with "Agent Undo: Watch Claude Code" in the command palette, or `rexstack undo setup`. It adds a `PreToolUse` hook to `~/.claude/settings.json` and saves the old file beside it. Outside Rex, the hook keeps a copy and lets Claude Code ask in its own prompt. `rexstack undo try 'rm -rf build'` shows the pane for a command without running it.
 
 ## Review Claude Code's edits
 
