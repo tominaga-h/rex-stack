@@ -16,6 +16,7 @@ import (
 	"github.com/tornikegomareli/rex-stack/internal/prs"
 	"github.com/tornikegomareli/rex-stack/internal/resume"
 	"github.com/tornikegomareli/rex-stack/internal/rex"
+	"github.com/tornikegomareli/rex-stack/internal/skills"
 	"github.com/tornikegomareli/rex-stack/internal/snapshot"
 	"github.com/tornikegomareli/rex-stack/internal/tree"
 	"github.com/tornikegomareli/rex-stack/internal/tui"
@@ -44,6 +45,7 @@ const usage = `usage:
   rexstack undo try COMMAND                  show what a command would destroy here, without running it
   rexstack undo hook                         the PreToolUse hook (Claude Code runs this)
   rexstack undo ask ID                       the pane that asks about a command (the hook opens it)
+  rexstack skills BLOCK                      list the skills of the agent in BLOCK, and put the picked ones in its prompt
   rexstack tui setup                         add the MCP server and skill that let Claude Code open TUIs
   rexstack tui open SPEC                     open a json-render spec beside this pane, and print the outcome
   rexstack tui prompt                        print how to write a spec
@@ -100,6 +102,13 @@ func main() {
 		}
 	case "undo":
 		if err := undoCmd(os.Args[2:]); err != nil {
+			exit(1, "rexstack: "+err.Error())
+		}
+	case "skills":
+		if len(os.Args) != 3 {
+			exit(2, usage)
+		}
+		if err := skills.Show(os.Args[2]); err != nil {
 			exit(1, "rexstack: "+err.Error())
 		}
 	case "tui":
