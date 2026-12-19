@@ -176,11 +176,12 @@ var sequences = map[string]Key{
 	"\x1b[H": "home", "\x1b[F": "end", "\x1bOH": "home", "\x1bOF": "end",
 	"\x1b[1~": "home", "\x1b[4~": "end", "\x1b[7~": "home", "\x1b[8~": "end",
 	"\x1b[5~": "pgup", "\x1b[6~": "pgdown", "\x1b[Z": "shift+tab",
+	"\x1b[1;2A": "shift+up", "\x1b[1;2B": "shift+down",
 }
 
 var controls = map[byte]Key{
 	0x03: "ctrl+c", 0x04: "ctrl+d", 0x09: "tab", 0x0a: "enter", 0x0d: "enter",
-	0x0e: "ctrl+n", 0x10: "ctrl+p", 0x15: "ctrl+u", 0x08: "backspace", 0x7f: "backspace", 0x1b: "esc",
+	0x0e: "ctrl+n", 0x10: "ctrl+p", 0x13: "ctrl+s", 0x15: "ctrl+u", 0x08: "backspace", 0x7f: "backspace", 0x1b: "esc",
 }
 
 // parse splits what the terminal sent into keys and clicks. It drops
